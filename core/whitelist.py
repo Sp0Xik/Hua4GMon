@@ -137,8 +137,8 @@ def analyze_whitelist_results(
     neutral_any = neutral_ok > 0
 
     if white_any and neutral_any:
-        return (t("Доступны цели обеих групп"),
-                t("TLS через выбранный системой или приложением маршрут "
+        return (t("Белые списки ВЫКЛЮЧЕНЫ"),
+                t("Обычный режим — открыт весь интернет "
                   "(белых: {w}/{wt}, нейтральных: {n}/{nt}).").format(
                       w=white_ok, wt=wt, n=neutral_ok, nt=nt),
                 "#00b894")

@@ -86,9 +86,9 @@ EN: dict[str, str] = {
         "Carrier aggregation will stop: {bands} not selected.",
     "Медиана по последним 600 значениям, минимум и максимум за весь сбор.":
         "Median of the latest 600 values; minimum and maximum over the entire survey.",
-    "Доступны цели обеих групп": "Targets in both groups responded",
-    "TLS через выбранный системой или приложением маршрут (белых: {w}/{wt}, нейтральных: {n}/{nt}).":
-        "TLS over the system or app route (whitelisted: {w}/{wt}, neutral: {n}/{nt}).",
+    "Белые списки ВЫКЛЮЧЕНЫ": "Whitelist OFF",
+    "Обычный режим — открыт весь интернет (белых: {w}/{wt}, нейтральных: {n}/{nt}).":
+        "Normal mode — full internet is open (whitelisted: {w}/{wt}, neutral: {n}/{nt}).",
     "Режим сети после записи: {mode}": "Network mode after applying: {mode}",
     "Чтение настроек сети…": "Reading network settings…",
     "Аномалия":
