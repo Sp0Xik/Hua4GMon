@@ -73,6 +73,8 @@ from kivy.core.text import LabelBase
 from kivy.lang import Builder
 from kivy.metrics import dp, sp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
+from kivy.uix.behaviors import ButtonBehavior
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
 from kivy.uix.modalview import ModalView
 from kivy.uix.popup import Popup
@@ -271,6 +273,10 @@ class ToneBeeper:
 # =========================================================
 # График на Kivy canvas
 # =========================================================
+
+class TapLayout(ButtonBehavior, BoxLayout):
+    """A layout whose entire surface responds to one tap."""
+
 
 class CardLabel(Label):
     """Fit the complete caption inside its share of a metric card."""
@@ -603,7 +609,9 @@ KV = """
     line_height: 1.3
     markup: True
 
-<MetricCard@BoxLayout>:
+<MetricCard@TapLayout>:
+    metric_key: ''
+    on_release: app.open_metric(self.metric_key)
     orientation: 'vertical'
     m_name: ''
     m_value: '-'
@@ -664,8 +672,43 @@ KV = """
 ScreenManager:
     ConnectionScreen:
     MonitorScreen:
+    MetricScreen:
     InfoScreen:
     ToolsScreen:
+
+<MetricScreen>:
+    name: 'metric'
+    TapLayout:
+        orientation: 'vertical'
+        padding: dp(12)
+        on_release: app.go('monitor')
+        canvas.before:
+            Color:
+                rgba: app.c_bg
+            Rectangle:
+                pos: self.pos
+                size: self.size
+        CardLabel:
+            id: title
+            size_hint_y: .16
+            base_size: min(sp(40), self.height)
+            color: app.c_text
+        CardLabel:
+            id: value
+            size_hint_y: .62
+            base_size: min(self.width, self.height)
+            bold: True
+            color: app.c_text
+        CardLabel:
+            id: band
+            size_hint_y: .11
+            base_size: sp(32)
+            color: app.c_sub
+        CardLabel:
+            id: cell
+            size_hint_y: .11
+            base_size: sp(32)
+            color: app.c_sub
 
 <ConnectionScreen>:
     name: 'connection'
@@ -1096,6 +1139,10 @@ class ConnectionScreen(Screen):
         App.get_running_app().connect(ip, pw_input.text)
 
 
+class MetricScreen(Screen):
+    metric_key = StringProperty('')
+
+
 class MonitorScreen(Screen):
     lbl_fullscreen = StringProperty("")
     lbl_sound = StringProperty("")
@@ -1317,7 +1364,7 @@ class Hua4GMonApp(App):
         if any(isinstance(w, ModalView) for w in window.children):
             return False            # открытый диалог закроется сам
         current = self.sm.current
-        if current in ('info', 'tools'):
+        if current in ('info', 'tools', 'metric'):
             self.sm.current = 'monitor'
             return True
         if current == 'monitor':
@@ -1473,6 +1520,8 @@ class Hua4GMonApp(App):
         recovered = self.link == 'reconnecting' and status != 'reconnecting'
         self.link = 'reconnecting' if status == 'reconnecting' else 'online'
         self._render_link_state(humanize_error(exc) if exc is not None else "")
+        if status == 'reconnecting':
+            self.refresh_metric()
         if recovered:
             # Строка событий показывала ошибку связи — возвращаем последнее событие.
             self._show_last_event()
@@ -1549,10 +1598,12 @@ class Hua4GMonApp(App):
                     s=self.state.age(now) or 0)
                 scr.status_color = hex_to_rgba('#d63031', self.theme_name == 'sun')
             self.refresh_graph(stale=True)
+            self.refresh_metric()
 
     def _metric_card(self, card: Any, param: str) -> None:
         val = self.state.current(param)
         label, color, _ = evaluate_signal(param.replace('nr_', ''), val)
+        card.metric_key = param
         card.m_name = PARAM_TITLES.get(param, param.upper())
         card.m_value = fmt_num(val)
         card.m_status = t(label)
@@ -1560,6 +1611,35 @@ class Hua4GMonApp(App):
         peak, delta = self.state.peaks.get(param), self.state.delta_to_peak(param)
         card.m_peak = "" if peak is None or delta is None else \
             t("Пик: {v} (Δ {d})").format(v=fmt_num(peak), d=f"{delta:+g}")
+
+    def open_metric(self, param: str) -> None:
+        if param not in PARAM_TITLES:
+            return
+        screen = self.sm.get_screen('metric')
+        screen.metric_key = param
+        screen.ids.title.caption = f"{PARAM_TITLES[param]} · {unit_of(param)}"
+        self.go('metric')
+        self.refresh_metric()
+
+    def refresh_metric(self) -> None:
+        if self.sm.current != 'metric':
+            return
+        screen = self.sm.get_screen('metric')
+        param = screen.metric_key
+        snap = self.state.last
+        value = None
+        band = ''
+        cell = None
+        nr = param.startswith('nr_')
+        if (self.link == 'online' and snap is not None and snap.registered
+                and not self.state.is_stale(time.monotonic(), self.interval)):
+            value = self.state.current(param)
+            band = snap.nr_band_label if nr else snap.band_label
+            cell = snap.nci if nr else snap.cell_id
+        screen.ids.value.caption = fmt_num(value) if value is not None else '—'
+        screen.ids.band.caption = f"Band {band}" if band and band != '-' else ''
+        label = 'Cell ID (NCI)' if nr else 'Cell ID'
+        screen.ids.cell.caption = f"{label} {cell}" if cell is not None else ''
 
     def _layout_params(self) -> list[str]:
         """Крупно — выбранная метрика, рядом RSRP (или SINR), мелко — остальные."""
@@ -1600,6 +1680,7 @@ class Hua4GMonApp(App):
         ids.advice_lbl.text = "\n".join("• " + t(tip) for tip in tips[:2])
         scr.advice_color = hex_to_rgba('#e68033', sun)
         self.refresh_graph()
+        self.refresh_metric()
         if self.sm.current == 'info':
             self.refresh_info_screen()
 

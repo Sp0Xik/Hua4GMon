@@ -518,3 +518,39 @@ def test_lte_nr_graphs_main_and_fullscreen(app):
         pump(lambda: False, 0.1)
         app.set_graph_param('sinr')
         app.worker.resume()
+
+
+def test_tap_metric_live_value_and_tap_anywhere_to_return(app):
+    from dataclasses import replace
+
+    from kivy.tests.common import UnitTestTouch
+
+    ensure_online(app)
+    app.worker.pause()
+    pump(lambda: False, 0.2)
+    snap = core.Snapshot(registration='registered', rsrp=-95, band_label='B3', cell_id=161490247)
+    try:
+        app.set_graph_param('rsrp')
+        app._on_snapshot(snap)
+        card = app.sm.get_screen('monitor').ids.primary_box
+        assert pump(lambda: not app.sm.transition.is_active)
+        tap = UnitTestTouch(*card.to_window(*card.center))
+        tap.touch_down()
+        tap.touch_up()
+        assert pump(lambda: app.sm.current == 'metric' and not app.sm.transition.is_active)
+        screen = app.sm.current_screen
+        assert screen.ids.value.caption == '-95'
+        assert screen.ids.cell.caption == 'Cell ID 161490247'
+        assert screen.ids.band.caption == 'Band B3'
+        app._on_snapshot(replace(snap, rsrp=-102))
+        assert screen.ids.value.caption == '-102'
+        app._on_snapshot(replace(snap, registration='unregistered'))
+        assert (screen.ids.value.caption, screen.ids.band.caption, screen.ids.cell.caption) == ('—', '', '')
+        tap = UnitTestTouch(*screen.to_window(4, 4))
+        tap.touch_down()
+        tap.touch_up()
+        assert pump(lambda: app.sm.current == 'monitor')
+    finally:
+        app.go('monitor')
+        app.set_graph_param('sinr')
+        app.worker.resume()
