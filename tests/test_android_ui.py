@@ -554,3 +554,30 @@ def test_tap_metric_live_value_and_tap_anywhere_to_return(app):
         app.go('monitor')
         app.set_graph_param('sinr')
         app.worker.resume()
+
+
+def test_scanner_menu_label_fits_narrow_screen(app):
+    from kivy.core.window import Window
+    from kivy.metrics import sp
+    from kivy.uix.button import Button
+    from kivy.uix.popup import Popup
+
+    original = Window.size
+    popup = None
+    try:
+        Window.size = (260, 300)
+        app.open_menu()
+        popup = next(w for w in Window.children if isinstance(w, Popup))
+        button = next(w for w in popup.content.walk()
+                      if isinstance(w, Button) and 'Beta' in w.text)
+        button.font_size = sp(22)
+        pump(lambda: False, 0.25)
+        assert button.texture_size[0] <= button.width
+        assert button.texture_size[1] <= button.height
+        assert button.texture_size[1] > button.font_size * 1.5
+        assert popup.content.children[0].height > popup.content.height
+        assert popup.height <= Window.height
+    finally:
+        if popup is not None:
+            popup.dismiss()
+        Window.size = original

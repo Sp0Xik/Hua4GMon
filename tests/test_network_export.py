@@ -116,7 +116,7 @@ def test_whitelist_check_detects_filtering(tls_server, plain_tcp):
 def test_whitelist_check_open_internet(tls_server):
     rep = core.run_whitelist_check(white=[('127.0.0.1', tls_server)],
                                    neutral=[('127.0.0.1', tls_server)], timeout=2.0)
-    assert rep.title == "Доступны цели обеих групп"
+    assert rep.title == "Белые списки ВЫКЛЮЧЕНЫ"
     assert rep.color == "#00b894"
 
 

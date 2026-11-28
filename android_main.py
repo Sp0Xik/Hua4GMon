@@ -548,10 +548,15 @@ KV = """
 #:import dp kivy.metrics.dp
 #:import sp kivy.metrics.sp
 
+<Button>:
+    text_size: max(1, self.width - dp(12)), None
+    halign: 'center'
+    valign: 'middle'
+    size_hint_min_y: self.texture_size[1] + dp(8)
+
 <ActionButton@Button>:
     size_hint_x: 0.9
     pos_hint: {'center_x': 0.5}
-    text_size: self.size
     halign: 'center'
     valign: 'middle'
     background_normal: ''
@@ -559,7 +564,7 @@ KV = """
     color: 1, 1, 1, 1
     font_size: sp(16)
     size_hint_y: None
-    height: dp(52)
+    height: max(dp(52), self.size_hint_min_y)
 
 <FlatButton@Button>:
     background_normal: ''
@@ -586,7 +591,7 @@ KV = """
     bold: True
     color: app.c_text
     size_hint_y: None
-    height: dp(34)
+    height: max(dp(34), self.texture_size[1] + dp(4))
     text_size: self.width, None
     halign: 'left'
     valign: 'middle'
@@ -655,7 +660,7 @@ KV = """
 <Header@BoxLayout>:
     title: ''
     size_hint_y: None
-    height: dp(52)
+    height: max(dp(52), self.minimum_height)
     padding: dp(8), dp(4)
     spacing: dp(8)
     FlatButton:
@@ -665,6 +670,9 @@ KV = """
         on_release: app.go('monitor')
     Label:
         text: root.title
+        text_size: self.width, None
+        halign: 'center'
+        size_hint_min_y: self.texture_size[1]
         font_size: sp(18)
         bold: True
         color: app.c_text
@@ -727,24 +735,26 @@ ScreenManager:
             height: self.minimum_height
             padding: dp(24)
             spacing: dp(12)
-            Label:
-                text: 'Hua4GMon'
+            CardLabel:
+                caption: 'Hua4GMon'
+                base_size: sp(38)
                 font_size: sp(38)
                 bold: True
                 color: app.c_text
                 size_hint_y: None
                 height: dp(64)
-            Label:
+            AutoLabel:
+                halign: 'center'
                 text: root.subtitle
                 font_size: sp(15)
                 color: app.c_sub
                 size_hint_y: None
-                height: dp(26)
+                height: max(dp(26), self.texture_size[1])
             AutoLabel:
                 text: root.lbl_ip
             BoxLayout:
                 size_hint_y: None
-                height: dp(50)
+                height: max(dp(50), self.minimum_height)
                 spacing: dp(8)
                 TextInput:
                     id: ip_input
@@ -778,16 +788,16 @@ ScreenManager:
             FlatButton:
                 text: root.lbl_demo
                 size_hint_y: None
-                height: dp(48)
+                height: max(dp(48), self.size_hint_min_y)
                 on_release: app.start_demo()
             FlatButton:
                 text: root.lbl_help
                 size_hint_y: None
-                height: dp(44)
+                height: max(dp(44), self.size_hint_min_y)
                 on_release: root.on_help()
             BoxLayout:
                 size_hint_y: None
-                height: dp(44)
+                height: max(dp(44), self.minimum_height)
                 spacing: dp(8)
                 Label:
                     text: root.lbl_lang
@@ -810,96 +820,103 @@ ScreenManager:
         Rectangle:
             pos: self.pos
             size: self.size
-    BoxLayout:
-        orientation: 'vertical'
-        padding: dp(8)
-        spacing: dp(6)
-        Label:
-            id: status_lbl
-            text: ''
-            font_size: sp(15)
-            bold: True
-            color: root.status_color
-            size_hint_y: None
-            height: self.texture_size[1] + dp(2)
-            text_size: self.width, None
-            halign: 'center'
-        Label:
-            id: tower_lbl
-            text: '—'
-            font_size: sp(15)
-            bold: True
-            color: app.c_text
-            size_hint_y: None
-            height: self.texture_size[1] + dp(2)
-            text_size: self.width, None
-            halign: 'center'
-        Label:
-            id: event_lbl
-            text: ''
-            font_size: sp(13)
-            color: app.c_sub
-            size_hint_y: None
-            height: self.texture_size[1] if self.text else 0
-            text_size: self.width, None
-            halign: 'center'
-        GridLayout:
-            id: metrics_grid
-            cols: 2
-            rows: 2
-            spacing: dp(6)
-            size_hint_y: 0.47
-            MetricCard:
-                id: primary_box
-            MetricCard:
-                id: secondary_box
-            MetricCard:
-                id: small1_box
-            MetricCard:
-                id: small2_box
-        Label:
-            id: advice_lbl
-            text: ''
-            font_size: sp(13)
-            color: root.advice_color
-            size_hint_y: None
-            height: self.texture_size[1] if self.text else 0
-            text_size: self.width, None
-            halign: 'left'
+    ScrollView:
+        id: monitor_scroll
+        do_scroll_x: False
         BoxLayout:
+            orientation: 'vertical'
             size_hint_y: None
-            height: dp(42)
+            height: max(monitor_scroll.height, self.minimum_height)
+            padding: dp(8)
             spacing: dp(6)
-            Spinner:
-                id: graph_param
-                text: 'sinr'
-                values: root.graph_values
-                size_hint_x: 0.5
+            Label:
+                id: status_lbl
+                text: ''
                 font_size: sp(15)
-                on_text: app.set_graph_param(self.text)
-            FlatButton:
-                text: root.lbl_fullscreen
-                size_hint_x: 0.5
-                font_size: sp(14)
-                on_release: app.open_fullscreen_graph()
-        SignalGraph:
-            id: signal_graph
-            size_hint_y: 0.26
-        BoxLayout:
-            size_hint_y: None
-            height: dp(56)
-            spacing: dp(6)
-            FlatButton:
-                text: root.lbl_sound
-                background_color: app.c_accent if app.sound_on else app.c_button2
-                color: (1, 1, 1, 1) if app.sound_on else app.c_text
-                on_release: app.toggle_sound()
-            FlatButton:
-                text: root.lbl_peaks
-                on_release: app.reset_peaks()
-            FlatButton:
-                text: root.lbl_menu
-                on_release: app.open_menu()
+                bold: True
+                color: root.status_color
+                size_hint_y: None
+                height: self.texture_size[1] + dp(2)
+                text_size: self.width, None
+                halign: 'center'
+            Label:
+                id: tower_lbl
+                text: '—'
+                font_size: sp(15)
+                bold: True
+                color: app.c_text
+                size_hint_y: None
+                height: self.texture_size[1] + dp(2)
+                text_size: self.width, None
+                halign: 'center'
+            Label:
+                id: event_lbl
+                text: ''
+                font_size: sp(13)
+                color: app.c_sub
+                size_hint_y: None
+                height: self.texture_size[1] if self.text else 0
+                text_size: self.width, None
+                halign: 'center'
+            GridLayout:
+                id: metrics_grid
+                cols: 2
+                rows: 2
+                spacing: dp(6)
+                size_hint_y: 0.47
+                size_hint_min_y: sp(208)
+                MetricCard:
+                    id: primary_box
+                MetricCard:
+                    id: secondary_box
+                MetricCard:
+                    id: small1_box
+                MetricCard:
+                    id: small2_box
+            Label:
+                id: advice_lbl
+                text: ''
+                font_size: sp(13)
+                color: root.advice_color
+                size_hint_y: None
+                height: self.texture_size[1] if self.text else 0
+                text_size: self.width, None
+                halign: 'left'
+            BoxLayout:
+                size_hint_y: None
+                height: max(dp(42), self.minimum_height)
+                spacing: dp(6)
+                Spinner:
+                    id: graph_param
+                    text: 'sinr'
+                    values: root.graph_values
+                    size_hint_x: 0.5
+                    font_size: sp(15)
+                    on_text: app.set_graph_param(self.text)
+                FlatButton:
+                    text: root.lbl_fullscreen
+                    size_hint_x: 0.5
+                    font_size: sp(14)
+                    on_release: app.open_fullscreen_graph()
+            SignalGraph:
+                id: signal_graph
+                size_hint_y: 0.26
+                size_hint_min_y: dp(84)
+            BoxLayout:
+                size_hint_y: None
+                height: max(dp(56), self.minimum_height)
+                spacing: dp(6)
+                FlatButton:
+                    text: root.lbl_sound
+                    background_color: app.c_accent if app.sound_on else app.c_button2
+                    color: (1, 1, 1, 1) if app.sound_on else app.c_text
+                    on_release: app.toggle_sound()
+                FlatButton:
+                    text: root.lbl_peaks
+                    on_release: app.reset_peaks()
+                FlatButton:
+                    text: root.lbl_menu
+                    on_release: app.open_menu()
 
 <InfoScreen>:
     name: 'info'
@@ -992,14 +1009,14 @@ ScreenManager:
                     FlatButton:
                         text: root.lbl_mark_current
                         size_hint_y: None
-                        height: dp(48)
+                        height: max(dp(48), self.size_hint_min_y)
                         on_release: app.mark_current_bands()
                     ActionButton:
                         text: root.lbl_apply_bands
                         on_release: app.apply_bands()
                     BoxLayout:
                         size_hint_y: None
-                        height: dp(52)
+                        height: max(dp(52), self.minimum_height)
                         spacing: dp(8)
                         FlatButton:
                             text: root.lbl_reset_auto
@@ -1028,17 +1045,17 @@ ScreenManager:
                     FlatButton:
                         text: root.lbl_reattach
                         size_hint_y: None
-                        height: dp(52)
+                        height: max(dp(52), self.size_hint_min_y)
                         on_release: app.confirm_reattach()
                     FlatButton:
                         text: root.lbl_reboot
                         size_hint_y: None
-                        height: dp(52)
+                        height: max(dp(52), self.size_hint_min_y)
                         on_release: app.confirm_reboot()
                     FlatButton:
                         text: root.lbl_diag
                         size_hint_y: None
-                        height: dp(52)
+                        height: max(dp(52), self.size_hint_min_y)
                         on_release: app.copy_diagnostics()
                 SectionCard:
                     SectionTitle:
@@ -1776,6 +1793,7 @@ class Hua4GMonApp(App):
                 button = Button(text=title, font_size=sp(14))
                 button.bind(on_release=lambda _b, fn=action: fn())
                 bar.add_widget(button)
+            bar.bind(minimum_height=lambda b, h: setattr(b, 'height', max(dp(48), h)))
             box.add_widget(bar)
         self._survey_text = TextInput(readonly=True, font_size=sp(14), multiline=True)
         box.add_widget(self._survey_text)
@@ -1850,10 +1868,24 @@ class Hua4GMonApp(App):
             n=len(self.survey.rows), ops=len(self.survey.operators)))
 
     def open_menu(self) -> None:
+        from kivy.core.window import Window
         from kivy.uix.boxlayout import BoxLayout
         from kivy.uix.button import Button
-        box = BoxLayout(orientation='vertical', spacing=dp(8), padding=dp(8))
-        popup = Popup(title=t("Меню"), content=box, size_hint=(0.85, None), height=dp(450))
+        from kivy.uix.scrollview import ScrollView
+        box = BoxLayout(orientation='vertical', spacing=dp(8), padding=dp(8), size_hint_y=None)
+        box.bind(minimum_height=box.setter('height'))
+        scroll = ScrollView(do_scroll_x=False)
+        scroll.add_widget(box)
+        popup = Popup(title=t("Меню"), content=scroll, size_hint=(0.85, None))
+
+        def resize(*_args):
+            popup.height = min(Window.height * 0.95, box.height + dp(90))
+
+        box.bind(height=resize)
+        popup.bind(width=resize)
+        Window.bind(height=resize)
+        popup.bind(on_dismiss=lambda *_: Window.unbind(height=resize))
+        resize()
         sun = self.theme_name == 'sun'
         items = [
             (t("ℹ Информация"), lambda: self.go('info')),
@@ -1865,6 +1897,7 @@ class Hua4GMonApp(App):
         ]
         for text, action in items:
             btn = Button(text=text, font_size=sp(17), size_hint_y=None, height=dp(56))
+            btn.bind(texture_size=lambda b, ts: setattr(b, 'height', max(dp(56), ts[1] + dp(12))))
             btn.bind(on_release=lambda _b, a=action: (popup.dismiss(), a()))
             box.add_widget(btn)
         popup.open()
@@ -1876,8 +1909,13 @@ class Hua4GMonApp(App):
         from kivy.uix.label import Label
         content = BoxLayout(orientation='vertical', spacing=dp(10), padding=dp(10))
         msg = Label(text=message, halign='center', valign='middle', font_size=sp(15))
-        msg.bind(size=lambda i, v: setattr(i, 'text_size', v))
-        content.add_widget(msg)
+        from kivy.uix.scrollview import ScrollView
+        msg.size_hint_y = None
+        msg.bind(width=lambda i, w: setattr(i, 'text_size', (w, None)),
+                 texture_size=lambda i, ts: setattr(i, 'height', ts[1]))
+        scroll = ScrollView(do_scroll_x=False)
+        scroll.add_widget(msg)
+        content.add_widget(scroll)
         btns = BoxLayout(size_hint_y=None, height=dp(52), spacing=dp(10))
         popup = Popup(title=title, content=content, size_hint=(0.92, 0.55))
         no = Button(text=t("← Назад"), font_size=sp(16))
@@ -1886,6 +1924,7 @@ class Hua4GMonApp(App):
         yes.bind(on_release=lambda *a: (popup.dismiss(), on_yes()))
         btns.add_widget(no)
         btns.add_widget(yes)
+        btns.bind(minimum_height=lambda b, h: setattr(b, 'height', max(dp(52), h)))
         content.add_widget(btns)
         popup.open()
 
@@ -1910,6 +1949,10 @@ class Hua4GMonApp(App):
         from kivy.uix.label import Label
         lbl = Label(text=text, font_size=sp(15), size_hint=(None, None), color=(1, 1, 1, 1))
         lbl.texture_update()
+        if lbl.texture_size[0] + dp(40) > Window.width:
+            lbl.text_size = (max(1, Window.width - dp(40)), None)
+            lbl.halign = 'center'
+            lbl.texture_update()
         lbl.size = (lbl.texture_size[0] + dp(24), lbl.texture_size[1] + dp(16))
         lbl.pos = ((Window.width - lbl.width) / 2, dp(80))
         with lbl.canvas.before:
@@ -2058,7 +2101,8 @@ class Hua4GMonApp(App):
                           active=band in checked)
             lbl = Label(text=lte_band_label(band, t("МГц")), color=self.c_text,
                         halign='left', valign='middle', size_hint_y=None, height=row_h)
-            lbl.bind(size=lambda inst, val: setattr(inst, 'text_size', val))
+            lbl.bind(width=lambda inst, w: setattr(inst, 'text_size', (w, None)),
+                     texture_size=lambda inst, ts: setattr(inst, 'height', max(row_h, ts[1])))
             grid.add_widget(cb)
             grid.add_widget(lbl)
             self.band_vars[band] = cb
