@@ -169,8 +169,8 @@ EN: dict[str, str] = {
         "Strong",
     "Слабый":
         "Weak",
-    "Слабый сигнал — ищите лучше ({pct}%)":
-        "Weak signal — look for a better spot ({pct}%)",
+    "Слабый сигнал ({pct}%)":
+        "Weak signal ({pct}%)",
     ("Слишком много неудачных попыток входа — роутер временно заблокировал "
      "вход. Подождите несколько минут и проверьте пароль."):
         ("Too many failed login attempts — the router has temporarily blocked "
