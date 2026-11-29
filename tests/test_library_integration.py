@@ -1,12 +1,13 @@
-"""Интеграция с настоящей huawei-lte-api 2.x через поддельный HTTP-роутер.
+"""Интеграция с настоящей huawei-lte-api через поддельный HTTP-роутер.
 
-Проверяет миграцию на 2.0.1 без железа: вход (SHA256 + CSRF), опрос,
+Проверяет работу библиотеки без железа: вход (SHA256 + CSRF), опрос,
 запись net-mode с повторным чтением, enum-аргументы, перезагрузка через
 set_control, выход, защиту от блокировки входа и утечки пароля в лог.
 """
 import logging
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -15,6 +16,7 @@ pytest.importorskip("huawei_lte_api")
 import core  # noqa: E402
 import core.router as router_mod  # noqa: E402
 from tests.fake_huawei import PASSWORD, FakeRouter  # noqa: E402
+from tools.android_requirements import read_pins  # noqa: E402
 
 
 @pytest.fixture
@@ -24,7 +26,8 @@ def router():
 
 
 def test_library_version_pinned():
-    assert core.library_version() == "2.0.1"
+    requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+    assert core.library_version() == read_pins(requirements.read_text(encoding="utf-8"))["huawei-lte-api"]
 
 
 def test_full_flow(router):

@@ -5,8 +5,11 @@ xvfb-run pytest). Платформенные вызовы Android (pyjnius) на
 отключаются сами — проверяется вся логика UI поверх core.
 """
 import os
+import shutil
+import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -20,6 +23,44 @@ pytest.importorskip("kivy")
 import core  # noqa: E402
 import core.demo as demo_mod  # noqa: E402
 import core.router as router_mod  # noqa: E402
+
+
+def test_packaged_android_entrypoint(tmp_path):
+    """Запуск в структуре APK: android_main.py доступен только как main.py."""
+    root = Path(__file__).resolve().parents[1]
+    stage = tmp_path / "app"
+    stage.mkdir()
+    shutil.copy2(root / "android_main.py", stage / "main.py")
+    for directory in ("core", "assets"):
+        shutil.copytree(root / directory, stage / directory)
+
+    # Проверяем экран в первом цикле Kivy и завершаем приложение штатно.
+    probe = """
+import runpy
+import sys
+from pathlib import Path
+from kivy.app import App
+from kivy.clock import Clock
+
+sys.path.insert(0, str(Path.cwd()))
+
+def check_startup(dt):
+    app = App.get_running_app()
+    assert app.root.current_screen.name == "connection"
+    print("ANDROID_CONNECTION_SCREEN_READY", flush=True)
+    app.stop()
+
+Clock.schedule_once(check_startup, 0)
+runpy.run_path("main.py", run_name="__main__")
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", probe],
+        cwd=stage,
+        env={**os.environ, "KIVY_HOME": str(tmp_path / "kivy"), "PYTHONIOENCODING": "utf-8"},
+        capture_output=True, text=True, errors="replace", timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ANDROID_CONNECTION_SCREEN_READY" in result.stdout.splitlines(), result.stderr
 
 
 @pytest.fixture(scope="module")
