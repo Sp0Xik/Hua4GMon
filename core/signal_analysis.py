@@ -67,5 +67,5 @@ def calculate_overall_health(rsrp: float | None,
     if overall >= 65:
         return overall, "Хороший сигнал ({pct}%)", "#2ecc71"
     if overall >= 35:
-        return overall, "Средний сигнал — крутите антенну ({pct}%)", "#fdcb6e"
+        return overall, "Средний сигнал ({pct}%)", "#fdcb6e"
     return overall, "Слабый сигнал — ищите лучше ({pct}%)", "#d63031"

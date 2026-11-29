@@ -181,8 +181,8 @@ EN: dict[str, str] = {
         "The cell is loaded: compare with a neighbor cell or another band.",
     "Средний":
         "Fair",
-    "Средний сигнал — крутите антенну ({pct}%)":
-        "Fair signal — adjust the antenna ({pct}%)",
+    "Средний сигнал ({pct}%)":
+        "Fair signal ({pct}%)",
     ("Текущий бэнд B{band} исключён — связь пропадёт до перерегистрации "
      "модема."):
         ("The current band B{band} is excluded — the link will drop until the "
