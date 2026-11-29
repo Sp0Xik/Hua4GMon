@@ -4,7 +4,7 @@
 # Версии закреплены (воспроизводимая сборка .exe). Те же версии
 # перечислены в buildozer.spec для Android — их совпадение проверяет
 # tests/test_project.py. Обновления предлагает Dependabot.
-huawei-lte-api==2.0.1
+huawei-lte-api==3.0.0
 requests==2.34.2
 urllib3==2.8.0
 certifi==2026.10.23
