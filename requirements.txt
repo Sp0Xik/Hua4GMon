@@ -7,8 +7,8 @@
 huawei-lte-api==3.0.0
 requests==2.34.2
 urllib3==2.8.0
-certifi==2026.10.23
+certifi==2026.11.20
 idna==3.20
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
 xmltodict==1.0.4
 pycryptodomex==3.24.2
