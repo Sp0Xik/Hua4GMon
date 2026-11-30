@@ -90,6 +90,7 @@ from core import (
 )
 from core.graph import GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
+from core.speedtest import SpeedTest
 
 try:
     import winsound
@@ -351,6 +352,7 @@ class Hua4GMon:
         self.state = SignalState(track_trend=False, trend_param='sinr')
         self.session: RouterSession | None = None
         self.worker: SessionWorker | None = None
+        self.speed_test = SpeedTest()
         self.demo_modem: DemoModem | None = None
         self.link = 'offline'           # offline | connecting | online | reconnecting
         self._interval_seconds = 1.0
@@ -453,6 +455,14 @@ class Hua4GMon:
         self.notebook.add(self.tab_status, text=t("📊 Состояние"))
         self.notebook.add(self.tab_whitelist, text=t("🛡 Белые списки (РФ)"))
 
+        tab = ttk.Frame(self.notebook, padding=16)
+        self.notebook.add(tab, text=t("Скорость"))
+        ttk.Label(tab, text=t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")).pack(pady=10)
+        self.speed_label = ttk.Label(tab, justify="center", anchor="center", font=("", 16))
+        self.speed_label.pack(expand=True, fill="both")
+        self.speed_button = ttk.Button(tab, command=self.toggle_speed)
+        self.speed_button.pack(pady=10)
+        self.refresh_speed()
         self.build_settings_tab()
         self.build_monitor_tab()
         self.build_network_tab()
@@ -512,6 +522,21 @@ class Hua4GMon:
                 self._render_staleness(True)
 
     # ---------- вкладка «Подключение» ----------
+
+    def toggle_speed(self) -> None:
+        if self.speed_test.running:
+            self.speed_test.cancel()
+        elif self.session is not None and self.link == 'online' and self.demo_modem is None:
+            self.speed_test.start(self.session.ip)
+        self.refresh_speed()
+
+    def refresh_speed(self) -> None:
+        ready = self.session is not None and self.link == 'online' and self.demo_modem is None
+        busy = self.speed_test.running
+        label = self.speed_test.reading.text() or ("" if ready else t("Подключитесь к роутеру для замера."))
+        action = t("Остановить") if busy else t("Измерить")
+        self.speed_label.configure(text=label)
+        self.speed_button.configure(text=action, state="normal" if ready or busy else "disabled")
 
     def build_settings_tab(self) -> None:
         frame = ttk.LabelFrame(self.tab_settings, text=t("Параметры роутера"), padding=10)
@@ -1042,6 +1067,8 @@ class Hua4GMon:
 
     def disconnect(self) -> None:
         """Мгновенно для UI: выход из роутера выполняет фоновый поток."""
+        self.speed_test.cancel()
+        self.speed_test = SpeedTest()
         self.survey.stop()
         if self.worker is not None:
             self.worker.stop()
@@ -1287,6 +1314,7 @@ class Hua4GMon:
     def _tick(self) -> None:
         """Каждые 0.5 с: признак устаревших данных."""
         try:
+            self.refresh_speed()
             if self.link in ('online', 'reconnecting') and self.state.last is not None:
                 stale = self.state.is_stale(time.monotonic(), self._interval_seconds)
                 self._render_staleness(stale)

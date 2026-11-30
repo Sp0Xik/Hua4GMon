@@ -35,6 +35,17 @@ _current_lang = _DEFAULT_LANG
 # RU → EN. Ключ — исходная русская строка (ровно как в коде).
 # Если строки здесь нет, t() вернёт ключ (т.е. русский вариант).
 EN: dict[str, str] = {
+    "Скорость": "Speed",
+    "Остановить": "Stop",
+    "Измерить": "Measure",
+    "Тест через Яндекс расходует до 48 МиБ тестовых данных.": "The Yandex test uses up to 48 MiB of test data.",
+    "Подключитесь к роутеру для замера.": "Connect to the router to run a test.",
+    "Выбор сервера…": "Selecting server…",
+    "Измерение приёма…": "Measuring download…",
+    "Измерение отдачи…": "Measuring upload…",
+    "Замер завершён": "Test complete",
+    "Замер остановлен": "Test stopped",
+    "Замер недоступен. Проверьте интернет через роутер.": "Test unavailable. Check the router’s internet connection.",
     'Состояние мобильных данных неизвестно. Переподключение отменено.': 'Mobile data state is unknown. Reconnect cancelled.',
     '1 поток': '1 layer',
     '{n} потока': '{n} layers',
