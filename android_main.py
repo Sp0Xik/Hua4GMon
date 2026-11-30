@@ -1709,7 +1709,9 @@ class Hua4GMonApp(App):
         score, summary, color = calculate_overall_health(snap.rsrp, snap.sinr)
         if not snap.registered:
             score, summary, color = 0, snap.network_message, 'gray'
-        health = ('LTE · ' if snap.registered else '') + t(summary).format(pct=score)
+        elif snap.rat == 'nr_nsa' and snap.rsrp is not None and snap.sinr is not None:
+            summary = "Сигнал LTE ({pct}%)"
+        health = t(summary).format(pct=score)
         if self.demo_modem is not None:
             health = t("ДЕМО · азимут {a}").format(
                 a=demo_angle_hint(self.demo_modem)) + " · " + health

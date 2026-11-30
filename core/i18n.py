@@ -183,6 +183,8 @@ EN: dict[str, str] = {
         "Fair",
     "Средний сигнал ({pct}%)":
         "Fair signal ({pct}%)",
+    "Сигнал LTE ({pct}%)":
+        "LTE signal ({pct}%)",
     ("Текущий бэнд B{band} исключён — связь пропадёт до перерегистрации "
      "модема."):
         ("The current band B{band} is excluded — the link will drop until the "
