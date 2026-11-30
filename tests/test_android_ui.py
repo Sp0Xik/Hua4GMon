@@ -25,6 +25,16 @@ import core.demo as demo_mod  # noqa: E402
 import core.router as router_mod  # noqa: E402
 
 
+def test_speed_screen_requires_real_connection(app):
+    app.disconnect()
+    app.go("speed")
+    assert app.sm.ids.speed_action.disabled
+    assert "роутеру" in app.sm.ids.speed_result.text
+    app.toggle_speed()
+    assert not app.speed_test.running
+    app.go("connection")
+
+
 def test_packaged_android_entrypoint(tmp_path):
     """Запуск в структуре APK: android_main.py доступен только как main.py."""
     root = Path(__file__).resolve().parents[1]
