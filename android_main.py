@@ -33,6 +33,7 @@ import platform as py_platform
 import sys
 import threading
 import time
+from array import array
 from collections.abc import Callable
 from typing import Any
 
@@ -129,6 +130,7 @@ from core import (
 )
 from core.graph import GestureViewport, GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
+from core.signal_analysis import beep_frequency
 
 APP_NAME = "Hua4GMon"
 
@@ -237,37 +239,69 @@ def set_keep_screen_on(on: bool) -> None:
 
 
 class ToneBeeper:
-    """Короткие сигналы через android.media.ToneGenerator.
+    """Play a 50 ms alignment tone on the Android media stream."""
 
-    Hardware validation required: громкость и задержка на устройстве.
-    """
+    SAMPLE_RATE = 16000
+    FRAMES = SAMPLE_RATE // 20
 
     def __init__(self) -> None:
-        self._tone: Any = None
-        self._tone_id = 0
+        self._track: Any = None
+        self._frequency = None
         if platform != 'android':
             return
         try:
             from jnius import autoclass
-            tone_cls = autoclass('android.media.ToneGenerator')
+            track = autoclass('android.media.AudioTrack')
             audio = autoclass('android.media.AudioManager')
-            self._tone = tone_cls(audio.STREAM_MUSIC, 80)
-            self._tone_id = tone_cls.TONE_PROP_BEEP
+            fmt = autoclass('android.media.AudioFormat')
+            self._buffer = autoclass('java.nio.ByteBuffer')
+            self._track = track(audio.STREAM_MUSIC, self.SAMPLE_RATE,
+                                fmt.CHANNEL_OUT_MONO, fmt.ENCODING_PCM_16BIT,
+                                self.FRAMES * 2, track.MODE_STATIC)
+            if self._track.getState() == track.STATE_UNINITIALIZED:
+                self.release()
         except Exception:
-            logger.warning("ToneGenerator недоступен", exc_info=True)
+            logger.warning("AudioTrack unavailable", exc_info=True)
+            self.release()
 
     @property
     def available(self) -> bool:
-        return self._tone is not None
+        return self._track is not None
 
-    def beep(self, ms: int = 60) -> None:
-        if self._tone is not None:
-            self._tone.startTone(self._tone_id, ms)
+    def beep(self, frequency: int) -> bool:
+        track = self._track
+        if track is None:
+            return False
+        try:
+            if track.getPlayState() != track.PLAYSTATE_STOPPED:
+                track.stop()
+            if frequency != self._frequency:
+                # Short attack and decay avoid clicks at the ends of the tone.
+                fade = self.SAMPLE_RATE // 500
+                step = math.tau * frequency / self.SAMPLE_RATE
+                samples = array('h', (
+                    round(20000 * math.sin(step * i)
+                          * min(i, self.FRAMES - 1 - i, fade) / fade)
+                    for i in range(self.FRAMES)
+                ))
+                pcm = samples.tobytes()
+                buffer = self._buffer.wrap(pcm)
+                if track.write(buffer, len(pcm), track.WRITE_BLOCKING) != len(pcm):
+                    raise RuntimeError("Incomplete AudioTrack buffer")
+                self._frequency = frequency
+            if track.setPlaybackHeadPosition(0) != track.SUCCESS:
+                raise RuntimeError("Cannot rewind AudioTrack")
+            track.play()
+            return True
+        except Exception:
+            logger.warning("Cannot play alignment tone", exc_info=True)
+            self.release()
+            return False
 
     def release(self) -> None:
-        if self._tone is not None:
-            self._tone.release()
-            self._tone = None
+        if self._track is not None:
+            self._track.release()
+            self._track = None
 
 
 # =========================================================
@@ -1770,7 +1804,12 @@ class Hua4GMonApp(App):
         if (self.link == 'online' and self.state.last is not None
                 and self.state.last.registered
                 and not self.state.is_stale(time.monotonic(), self.interval)):
-            self.beeper.beep(50)
+            param = self.state.trend_param
+            delta = self.state.delta_to_peak(param)
+            if delta is not None and not self.beeper.beep(beep_frequency(param, delta)):
+                self.sound_on = False
+                self.toast(t("Звук недоступен на этом устройстве"))
+                return
         self._schedule_beep()
 
     def _stop_beeps(self) -> None:

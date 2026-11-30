@@ -249,11 +249,17 @@ def test_double_back_disconnects(app):
     assert app.link == 'offline' and app.sm.current == 'connection'
 
 
-def test_beeper_survives_reconnect(app):
+def test_beeper_survives_reconnect(app, monkeypatch):
     """Во время переподключения звук молчит, но не выключается навсегда."""
     ensure_online(app)
     beeps = []
-    app.beeper.beep = beeps.append
+
+    def record_beep(frequency):
+        beeps.append(frequency)
+        return True
+
+    monkeypatch.setattr(app.beeper, "beep", record_beep)
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: 0)
     app.sound_on = True
     app.link = 'reconnecting'
     app._beep_tick(0)
@@ -261,7 +267,15 @@ def test_beeper_survives_reconnect(app):
     app.link = 'online'
     app._stop_beeps()
     app._beep_tick(0)
-    assert beeps and app._beep_ev is not None
+    assert beeps == [2500] and app._beep_ev is not None
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: -100)
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps == [2500, 300]
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: None)
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps == [2500, 300]
     app.sound_on = False
     app._stop_beeps()
 
