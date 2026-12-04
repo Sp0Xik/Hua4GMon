@@ -169,8 +169,8 @@ EN: dict[str, str] = {
         "Strong",
     "Слабый":
         "Weak",
-    "Слабый сигнал — ищите лучше ({pct}%)":
-        "Weak signal — look for a better spot ({pct}%)",
+    "Слабый сигнал ({pct}%)":
+        "Weak signal ({pct}%)",
     ("Слишком много неудачных попыток входа — роутер временно заблокировал "
      "вход. Подождите несколько минут и проверьте пароль."):
         ("Too many failed login attempts — the router has temporarily blocked "
@@ -181,8 +181,10 @@ EN: dict[str, str] = {
         "The cell is loaded: compare with a neighbor cell or another band.",
     "Средний":
         "Fair",
-    "Средний сигнал — крутите антенну ({pct}%)":
-        "Fair signal — adjust the antenna ({pct}%)",
+    "Средний сигнал ({pct}%)":
+        "Fair signal ({pct}%)",
+    "Сигнал LTE ({pct}%)":
+        "LTE signal ({pct}%)",
     ("Текущий бэнд B{band} исключён — связь пропадёт до перерегистрации "
      "модема."):
         ("The current band B{band} is excluded — the link will drop until the "

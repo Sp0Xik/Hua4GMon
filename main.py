@@ -90,6 +90,7 @@ from core import (
 )
 from core.graph import GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
+from core.signal_analysis import beep_frequency
 
 try:
     import winsound
@@ -218,12 +219,6 @@ class Beeper:
             freq, ms = self._queue.get()
             with contextlib.suppress(RuntimeError):
                 winsound.Beep(freq, ms)
-
-
-def beep_frequency(param: str, delta: float) -> int:
-    """Чем ближе к пику — тем выше тон (как парктроник)."""
-    per_db = 70 if param.endswith(('rsrp', 'rssi')) else 110
-    return max(300, min(2500, int(2500 - abs(delta) * per_db)))
 
 
 # =========================================================
