@@ -30,7 +30,7 @@ def test_pairs():
     assert speed.probe_pairs(config) == [(DL, UL)]
 
 
-@pytest.mark.parametrize("mode", ["success", "cancel", "failure", "fallback"])
+@pytest.mark.parametrize("mode", ["success", "cancel", "failure", "fallback", "no_latency"])
 def test_measurement(monkeypatch, mode):
     run = speed.SpeedTest()
     monkeypatch.setattr(speed, "desktop_connector", lambda _: None)
@@ -42,11 +42,16 @@ def test_measurement(monkeypatch, mode):
         config["upload"]["probes"].insert(0, {"url": UL.replace("mos.", "bad.")})
 
     @contextlib.contextmanager
-    def request(conn, url, connect, tls, body=None, limit=None):
+    def request(conn, url, connect, tls, body=None, limit=None, *, timings=None):
         if "bad." in url:
             raise OSError
         if url == speed.CONFIG_URL:
             yield Response(json.dumps(config).encode())
+        elif timings is not None:
+            if mode == "no_latency":
+                raise OSError("HTTP 405")
+            timings.append([12, 14, 10, 13, 11][len(timings)])
+            yield Response()
         elif url == DL:
             sizes["download"].append(limit)
             if mode == "cancel":
@@ -68,6 +73,11 @@ def test_measurement(monkeypatch, mode):
         assert "недоступен" in run.reading.status
     else:
         assert run.reading.status == "Замер завершён"
+        if mode == "no_latency":
+            assert run.reading.latency is None and run.reading.jitter is None
+        else:
+            assert run.reading.latency == 12 and run.reading.jitter == 2.75
+        assert run.reading.received == run.reading.sent == speed.WORKER_LIMIT * speed.WORKERS
         assert run.reading.download > 0 and run.reading.upload > 0
         assert all(sum(values) == speed.WORKER_LIMIT * speed.WORKERS for values in sizes.values())
         assert "mos.cdn.yandex.net" in run.reading.text()

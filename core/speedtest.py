@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import ssl
+import statistics
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -66,6 +67,7 @@ def probe_pairs(config):
 
 class Status(StrEnum):
     SELECT = "Выбор сервера…"
+    LATENCY = "Измерение задержки…"
     DOWNLOAD = "Измерение приёма…"
     UPLOAD = "Измерение отдачи…"
     DONE = "Замер завершён"
@@ -79,6 +81,28 @@ class Reading:
     host: str = ""
     download: float | None = None
     upload: float | None = None
+
+    latency: float | None = None
+    jitter: float | None = None
+    received: int = 0
+    sent: int = 0
+
+    def metrics(self):
+        def number(value, digits):
+            return "—" if value is None else f"{value:.{digits}f}"
+
+        return (
+            (t("Скачивание"), number(self.download, 1), t("Мбит/с")),
+            (t("Отдача"), number(self.upload, 1), t("Мбит/с")),
+            (t("Отклик HTTPS"), number(self.latency, 1), t("мс")),
+            (t("Джиттер"), number(self.jitter, 1), t("мс")),
+        )
+
+    def details(self):
+        if not self.host:
+            return ""
+        return (self.host + "\n" + t("Трафик") + f"  ↓ {self.received / 2**20:.1f}"
+                + f"   ↑ {self.sent / 2**20:.1f} " + t("МиБ"))
 
     def text(self) -> str:
         lines = [t(self.status)] if self.status else []
@@ -127,7 +151,11 @@ class SpeedTest:
             for dl, ul in probe_pairs(config):
                 if self.stop.is_set():
                     break
-                self.reading = Reading(Status.DOWNLOAD, urlsplit(dl).hostname or "")
+                self.reading = Reading(Status.LATENCY, urlsplit(dl).hostname or "")
+                self._latency(dl, connect, tls)
+                if self.stop.is_set():
+                    break
+                self.reading = replace(self.reading, status=Status.DOWNLOAD)
                 try:
                     self._phase(dl, connect, tls, upload=False)
                 except (OSError, http.client.HTTPException):
@@ -140,11 +168,27 @@ class SpeedTest:
                 return
             raise OSError("no usable probe")
         except Exception:
-            self.reading = Reading(Status.ERROR)
+            self.reading = replace(self.reading, status=Status.ERROR)
         finally:
             if self.stop.is_set():
-                self.reading = Reading(Status.STOPPED)
+                self.reading = replace(self.reading, status=Status.STOPPED)
             self.running = False
+
+    def _latency(self, url, connect, tls):
+        samples = []
+        with contextlib.closing(self._connection(url)) as conn:
+            for _ in range(5):
+                if self.stop.is_set():
+                    return
+                try:
+                    with self._request(conn, url, connect, tls, timings=samples) as response:
+                        response.read()
+                except (OSError, http.client.HTTPException):
+                    break
+        if samples:
+            changes = [abs(b - a) for a, b in zip(samples, samples[1:], strict=False)]
+            self.reading = replace(self.reading, latency=statistics.median(samples),
+                                   jitter=statistics.mean(changes) if changes else None)
 
     @staticmethod
     def _connection(url):
@@ -153,7 +197,7 @@ class SpeedTest:
         return conn
 
     @contextlib.contextmanager
-    def _request(self, conn, url, connect, tls, body=None, limit=None):
+    def _request(self, conn, url, connect, tls, body=None, limit=None, *, timings=None):
         if self.stop.is_set():
             raise InterruptedError
         parts = urlsplit(url)
@@ -173,10 +217,14 @@ class SpeedTest:
             if body is not None:
                 headers["Content-Type"] = "application/octet-stream"
             target = parts.path + ("?" + parts.query if parts.query else "")
-            conn.request("POST" if body is not None else "GET", target, body, headers)
+            method = "POST" if body is not None else "GET"
+            started = time.monotonic()
+            conn.request("HEAD" if timings is not None else method, target, body, headers)
             with conn.getresponse() as response:
                 if response.status not in (200, 206):
                     raise OSError(f"HTTP {response.status}")
+                if timings is not None:
+                    timings.append((time.monotonic() - started) * 1000)
                 yield response
                 if not response.isclosed():
                     conn.close()  # Discard unread bytes before reusing a connection.
@@ -194,7 +242,8 @@ class SpeedTest:
             with self._lock:
                 total += size
                 elapsed = max(time.monotonic() - started, 0.001)
-                self.reading = replace(self.reading, **{field: total * 8 / elapsed / 1e6})
+                self.reading = replace(self.reading, **{field: total * 8 / elapsed / 1e6,
+                                                       "sent" if upload else "received": total})
 
         def transfer():
             sent = 0

@@ -587,6 +587,21 @@ KV = """
             size: self.size
             radius: [dp(12)]
 
+<SpeedCard@SectionCard>:
+    caption: ''
+    value: '—'
+    unit: ''
+    AutoLabel:
+        text: root.caption
+        halign: 'center'
+    SectionTitle:
+        text: root.value
+        halign: 'center'
+        font_size: sp(30)
+    AutoLabel:
+        text: root.unit
+        halign: 'center'
+
 <SectionTitle@Label>:
     font_size: sp(19)
     bold: True
@@ -698,22 +713,39 @@ ScreenManager:
                     size: self.size
             Header:
                 id: speed_header
-            Label:
-                id: speed_hint
-                text_size: self.width, None
-                halign: 'center'
-                color: app.c_text
-            Label:
-                id: speed_result
-                text_size: self.width, None
-                halign: 'center'
-                color: app.c_text
-                font_size: sp(20)
-            FlatButton:
-                id: speed_action
-                size_hint_y: None
-                height: dp(52)
-                on_release: app.toggle_speed()
+            ScrollView:
+                do_scroll_x: False
+                BoxLayout:
+                    orientation: 'vertical'
+                    size_hint_y: None
+                    height: self.minimum_height
+                    padding: dp(8)
+                    spacing: dp(8)
+                    AutoLabel:
+                        id: speed_result
+                        halign: 'center'
+                    GridLayout:
+                        cols: 2
+                        spacing: dp(6)
+                        size_hint_y: None
+                        height: self.minimum_height
+                        SpeedCard:
+                            id: speed_card0
+                        SpeedCard:
+                            id: speed_card1
+                        SpeedCard:
+                            id: speed_card2
+                        SpeedCard:
+                            id: speed_card3
+                    AutoLabel:
+                        id: speed_details
+                        halign: 'center'
+                    ActionButton:
+                        id: speed_action
+                        on_release: app.toggle_speed()
+                    AutoLabel:
+                        id: speed_hint
+                        halign: 'center'
 
 <MetricScreen>:
     name: 'metric'
@@ -1412,11 +1444,16 @@ class Hua4GMonApp(App):
     def refresh_speed(self) -> None:
         ready = self.session is not None and self.link == 'online' and self.demo_modem is None
         busy = self.speed_test.running
-        label = self.speed_test.reading.text() or ("" if ready else t("Подключитесь к роутеру для замера."))
+        reading = self.speed_test.reading
+        label = t(reading.status) if reading.status else (t("Готов к замеру") if ready else t("Подключитесь к роутеру для замера."))
         action = t("Остановить") if busy else t("Измерить")
         ids = self.sm.ids
         ids.speed_header.title = t("Скорость")
         ids.speed_hint.text = t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")
+        for i, (title, value, unit) in enumerate(reading.metrics()):
+            card = ids[f"speed_card{i}"]
+            card.caption, card.value, card.unit = title, value, unit
+        ids.speed_details.text = reading.details()
         ids.speed_result.text = label
         ids.speed_action.text = action
         ids.speed_action.disabled = not (ready or busy)

@@ -457,11 +457,26 @@ class Hua4GMon:
 
         tab = ttk.Frame(self.notebook, padding=16)
         self.notebook.add(tab, text=t("Скорость"))
-        ttk.Label(tab, text=t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")).pack(pady=10)
-        self.speed_label = ttk.Label(tab, justify="center", anchor="center", font=("", 16))
-        self.speed_label.pack(expand=True, fill="both")
+        self.speed_label = ttk.Label(tab, anchor="center", font=("Segoe UI", 13))
+        self.speed_label.pack(pady=(8, 14))
+        panel = ttk.Frame(tab)
+        panel.pack(fill="both", expand=True)
+        self.speed_cards = []
+        for index, (title, value, unit) in enumerate(self.speed_test.reading.metrics()):
+            row, col = divmod(index, 2)
+            panel.columnconfigure(col, weight=1, uniform="metric")
+            panel.rowconfigure(row, weight=1)
+            card = ttk.LabelFrame(panel, text=title, padding=8)
+            card.grid(row=row, column=col, sticky="nsew", padx=5, pady=5)
+            label = ttk.Label(card, text=value, anchor="center", font=("Segoe UI", 26, "bold"))
+            label.pack(expand=True, fill="x")
+            ttk.Label(card, text=unit, anchor="center").pack(fill="x")
+            self.speed_cards.append(label)
+        self.speed_details = ttk.Label(tab, justify="center", anchor="center")
+        self.speed_details.pack(pady=5)
         self.speed_button = ttk.Button(tab, command=self.toggle_speed)
-        self.speed_button.pack(pady=10)
+        self.speed_button.pack(pady=5)
+        ttk.Label(tab, text=t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")).pack()
         self.refresh_speed()
         self.build_settings_tab()
         self.build_monitor_tab()
@@ -533,8 +548,12 @@ class Hua4GMon:
     def refresh_speed(self) -> None:
         ready = self.session is not None and self.link == 'online' and self.demo_modem is None
         busy = self.speed_test.running
-        label = self.speed_test.reading.text() or ("" if ready else t("Подключитесь к роутеру для замера."))
+        reading = self.speed_test.reading
+        label = t(reading.status) if reading.status else (t("Готов к замеру") if ready else t("Подключитесь к роутеру для замера."))
         action = t("Остановить") if busy else t("Измерить")
+        for card, (_, value, _) in zip(self.speed_cards, reading.metrics(), strict=True):
+            card.configure(text=value)
+        self.speed_details.configure(text=reading.details())
         self.speed_label.configure(text=label)
         self.speed_button.configure(text=action, state="normal" if ready or busy else "disabled")
 
