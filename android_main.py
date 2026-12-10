@@ -129,6 +129,7 @@ from core import (
 )
 from core.graph import GestureViewport, GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
+from core.speedtest import SpeedTest
 
 APP_NAME = "Hua4GMon"
 
@@ -586,6 +587,21 @@ KV = """
             size: self.size
             radius: [dp(12)]
 
+<SpeedCard@SectionCard>:
+    caption: ''
+    value: '—'
+    unit: ''
+    AutoLabel:
+        text: root.caption
+        halign: 'center'
+    SectionTitle:
+        text: root.value
+        halign: 'center'
+        font_size: sp(30)
+    AutoLabel:
+        text: root.unit
+        halign: 'center'
+
 <SectionTitle@Label>:
     font_size: sp(19)
     bold: True
@@ -683,6 +699,53 @@ ScreenManager:
     MetricScreen:
     InfoScreen:
     ToolsScreen:
+    Screen:
+        name: 'speed'
+        on_pre_enter: app.refresh_speed()
+        BoxLayout:
+            orientation: 'vertical'
+            padding: dp(8)
+            canvas.before:
+                Color:
+                    rgba: app.c_bg
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+            Header:
+                id: speed_header
+            ScrollView:
+                do_scroll_x: False
+                BoxLayout:
+                    orientation: 'vertical'
+                    size_hint_y: None
+                    height: self.minimum_height
+                    padding: dp(8)
+                    spacing: dp(8)
+                    AutoLabel:
+                        id: speed_result
+                        halign: 'center'
+                    GridLayout:
+                        cols: 2
+                        spacing: dp(6)
+                        size_hint_y: None
+                        height: self.minimum_height
+                        SpeedCard:
+                            id: speed_card0
+                        SpeedCard:
+                            id: speed_card1
+                        SpeedCard:
+                            id: speed_card2
+                        SpeedCard:
+                            id: speed_card3
+                    AutoLabel:
+                        id: speed_details
+                        halign: 'center'
+                    ActionButton:
+                        id: speed_action
+                        on_release: app.toggle_speed()
+                    AutoLabel:
+                        id: speed_hint
+                        halign: 'center'
 
 <MetricScreen>:
     name: 'metric'
@@ -1303,6 +1366,7 @@ class Hua4GMonApp(App):
         self.state = SignalState(track_trend=False, trend_param='sinr', log_max=GRAPH_HISTORY)
         self.session: RouterSession | None = None
         self.worker: SessionWorker | None = None
+        self.speed_test = SpeedTest()
         self.demo_modem: DemoModem | None = None
         self.link = 'offline'
         self.interval = 1.0
@@ -1323,6 +1387,7 @@ class Hua4GMonApp(App):
 
     def on_pause(self) -> bool:
         """Свернули приложение: опрос на паузу, звук выключаем."""
+        self.speed_test.cancel()
         if self.worker is not None:
             self.worker.pause()
         self._stop_beeps()
@@ -1335,6 +1400,7 @@ class Hua4GMonApp(App):
             self._schedule_beep()
 
     def on_stop(self) -> None:
+        self.speed_test.cancel()
         worker = self.worker
         if worker is not None:
             worker.stop()
@@ -1368,6 +1434,30 @@ class Hua4GMonApp(App):
         if self.state.last is not None:
             self._render(self.state.last)
 
+    def toggle_speed(self) -> None:
+        if self.speed_test.running:
+            self.speed_test.cancel()
+        elif self.session is not None and self.link == 'online' and self.demo_modem is None:
+            self.speed_test.start(self.session.ip, android=platform == 'android')
+        self.refresh_speed()
+
+    def refresh_speed(self) -> None:
+        ready = self.session is not None and self.link == 'online' and self.demo_modem is None
+        busy = self.speed_test.running
+        reading = self.speed_test.reading
+        label = t(reading.status) if reading.status else (t("Готов к замеру") if ready else t("Подключитесь к роутеру для замера."))
+        action = t("Остановить") if busy else t("Измерить")
+        ids = self.sm.ids
+        ids.speed_header.title = t("Скорость")
+        ids.speed_hint.text = t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")
+        for i, (title, value, unit) in enumerate(reading.metrics()):
+            card = ids[f"speed_card{i}"]
+            card.caption, card.value, card.unit = title, value, unit
+        ids.speed_details.text = reading.details()
+        ids.speed_result.text = label
+        ids.speed_action.text = action
+        ids.speed_action.disabled = not (ready or busy)
+
     def go(self, screen: str) -> None:
         self.sm.current = screen
 
@@ -1381,7 +1471,7 @@ class Hua4GMonApp(App):
         if any(isinstance(w, ModalView) for w in window.children):
             return False            # открытый диалог закроется сам
         current = self.sm.current
-        if current in ('info', 'tools', 'metric'):
+        if current in ('info', 'tools', 'metric', 'speed'):
             self.sm.current = 'monitor'
             return True
         if current == 'monitor':
@@ -1493,6 +1583,8 @@ class Hua4GMonApp(App):
 
     def disconnect(self) -> None:
         """Мгновенно для UI: выход из роутера выполняет фоновый поток."""
+        self.speed_test.cancel()
+        self.speed_test = SpeedTest()
         self.survey.stop()
         if self.worker is not None:
             self.worker.stop()
@@ -1604,6 +1696,8 @@ class Hua4GMonApp(App):
 
     def _tick(self, _dt: float) -> None:
         """Каждые 0.5 с: признак устаревших данных."""
+        if self.sm.current == 'speed':
+            self.refresh_speed()
         if self.link not in ('online', 'reconnecting') or self.state.last is None:
             return
         now = time.monotonic()
@@ -1890,6 +1984,7 @@ class Hua4GMonApp(App):
         items = [
             (t("ℹ Информация"), lambda: self.go('info')),
             (t('Сканер наблюдений · Beta'), self.open_survey),
+            (t("Скорость"), lambda: self.go('speed')),
             (t("⚙ Сеть"), lambda: self.go('tools')),
             (t("☀ Солнце: выкл") if sun else t("☀ Солнце: вкл"),
              lambda: self.apply_theme('dark' if sun else 'sun')),

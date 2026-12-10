@@ -98,6 +98,14 @@ def online(app):
     assert pump(app, lambda: app.link == 'online' and len(app.state.log) >= 2)
 
 
+def test_speed_tab_requires_router(app):
+    app.refresh_speed()
+    assert app.speed_button.instate(["disabled"])
+    assert "роутеру" in app.speed_label.cget("text")
+    app.toggle_speed()
+    assert not app.speed_test.running
+
+
 def test_demo_monitoring(app):
     online(app)
     assert "PCI" in app.tower_line.cget('text')

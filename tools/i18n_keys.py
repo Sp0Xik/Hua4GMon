@@ -87,7 +87,8 @@ def core_indirect() -> set[str]:
     from core import errors, rf
     from core.models import Snapshot
     from core.scanner import SURVEY_HELP
-    keys: set[str] = {SURVEY_HELP}
+    from core.speedtest import Status
+    keys: set[str] = {SURVEY_HELP, *Status}
     for registration in ('registered', 'unknown', 'unregistered'):
         for connection in (None, 900, 901, 902, 903):
             for enabled in (None, False, True):
