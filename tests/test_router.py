@@ -428,7 +428,7 @@ def test_reattach_failure_is_recovered_on_close(session, modem):
     assert modem.data_on is True
 
 
-def test_reattach_lost_response_still_restores_data(session, modem):
+def test_reattach_lost_response_restores_immediately(session, modem):
     """Роутер выключил данные, но ответ потерялся — close() всё равно включит."""
     dial = session._client.dial_up
     real = dial.set_mobile_dataswitch
@@ -439,11 +439,35 @@ def test_reattach_lost_response_still_restores_data(session, modem):
             raise TimeoutError("response lost")
         return "OK"
     dial.set_mobile_dataswitch = lost
-    with pytest.raises(TimeoutError):
-        session.reattach(pause=0, sleep=lambda s: None)
-    assert modem.data_on is False
+    sleeps = []
+    assert session.reattach(sleep=sleeps.append) is None
+    assert not sleeps
+    assert modem.data_on and not session._data_off_pending
+
+
+def test_reattach_ignores_unverified_enable_ack(session, modem):
+    dial = session._client.dial_up
+    real = dial.set_mobile_dataswitch
+    dial.set_mobile_dataswitch = lambda value: "OK" if value else real(value)
+    assert session.reattach(sleep=lambda _: None) is False
+    assert not modem.data_on and session._data_off_pending
+    dial.set_mobile_dataswitch = real
     session.close()
-    assert modem.data_on is True
+    assert modem.data_on
+
+
+def test_reattach_lost_enable_reply_checks_actual_state(session, modem):
+    dial = session._client.dial_up
+    real = dial.set_mobile_dataswitch
+
+    def lost(value):
+        real(value)
+        if value:
+            raise TimeoutError
+
+    dial.set_mobile_dataswitch = lost
+    assert session.reattach(sleep=lambda _: None) is True
+    assert modem.data_on and not session._data_off_pending
 
 
 def test_relogin_restores_mobile_data(session, modem):

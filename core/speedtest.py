@@ -10,7 +10,7 @@ import ssl
 import statistics
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from urllib.parse import urlsplit
@@ -25,6 +25,52 @@ WORKERS = 2
 WORKER_LIMIT = 12 * 1024 * 1024  # Each direction: 2 workers × 12 MiB
 PHASE_SECONDS = 7
 TIMEOUT = 5
+SAMPLE_SECONDS = 0.4
+Series = tuple[tuple[float, float], ...]
+
+
+class _Upload:
+    """Fixed-length POST body. Count chunks only after HTTPConnection sends them."""
+
+    def __init__(self, data, progress, stop):
+        self.data = memoryview(data)
+        self.progress = progress
+        self.stop = stop
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        block = 16 * 1024
+        for offset in range(0, len(self), block):
+            if self.stop.is_set():
+                raise InterruptedError
+            chunk = self.data[offset:offset + block]
+            yield chunk
+            self.progress(len(chunk))
+
+
+class _Rates:
+    """Interval throughput from the combined byte counter of both workers."""
+
+    def __init__(self):
+        self.samples: Series = ()
+        self.previous = (0.0, 0)
+        self.last = (0.0, 0)
+
+    def sample(self, elapsed: float, total: int) -> Series:
+        if elapsed <= self.last[0]:
+            return self.samples
+        # Merge a very short final interval to avoid a spurious last spike.
+        if self.samples and elapsed - self.last[0] < SAMPLE_SECONDS / 2:
+            self.samples = self.samples[:-1]
+        else:
+            self.previous = self.last
+        start, count = self.previous
+        rate = (total - count) * 8 / (elapsed - start) / 1e6
+        self.last = (elapsed, total)
+        self.samples = (*self.samples, (elapsed, rate))
+        return self.samples
 
 
 def desktop_connector(router_ip):
@@ -86,6 +132,8 @@ class Reading:
     jitter: float | None = None
     received: int = 0
     sent: int = 0
+    download_rates: Series = ()
+    upload_rates: Series = ()
 
     def metrics(self):
         def number(value, digits):
@@ -215,6 +263,7 @@ class SpeedTest:
             if limit is not None:
                 headers["Range"] = f"bytes=0-{limit - 1}"
             if body is not None:
+                headers["Content-Length"] = str(len(body))
                 headers["Content-Type"] = "application/octet-stream"
             target = parts.path + ("?" + parts.query if parts.query else "")
             method = "POST" if body is not None else "GET"
@@ -237,6 +286,13 @@ class SpeedTest:
         total = 0
         field = "upload" if upload else "download"
 
+        submitted = 0
+
+        def progress(size):
+            nonlocal submitted
+            with self._lock:
+                submitted += size
+
         def record(size):
             nonlocal total
             with self._lock:
@@ -254,7 +310,8 @@ class SpeedTest:
                        and time.monotonic() - started < PHASE_SECONDS):
                     count = min(size, WORKER_LIMIT - sent)
                     if upload:
-                        with self._request(conn, url, connect, tls, body=payload[:count]) as response:
+                        body = _Upload(payload[:count], progress, self.stop)
+                        with self._request(conn, url, connect, tls, body=body) as response:
                             response.read(128)
                         record(count)
                         sent += count
@@ -277,6 +334,14 @@ class SpeedTest:
 
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             futures = [pool.submit(transfer) for _ in range(WORKERS)]
+            rates = _Rates()
+            pending = set(futures)
+            while pending:
+                _, pending = wait(pending, timeout=SAMPLE_SECONDS)
+                with self._lock:
+                    elapsed = max(time.monotonic() - started, 0.001)
+                    samples = rates.sample(elapsed, submitted if upload else total)
+                    self.reading = replace(self.reading, **{field + "_rates": samples})
             for future in futures:
                 future.result()
         if not total or self.stop.is_set():

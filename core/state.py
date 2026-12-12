@@ -2,8 +2,7 @@
 Состояние сессии мониторинга — общее для Windows и Android.
 
 SignalState получает снимки (Snapshot) и считает всё, что нужно для
-наведения антенны: пики и «Δ до пика», историю для графиков, стрелку
-тенденции со сглаживанием и гистерезисом, джиттер, события смены соты,
+наведения антенны: пики и «Δ до пика», историю для графиков, джиттер, события смены соты,
 таблицу лучших сот, лог сессии для CSV, признак устаревших данных.
 
 Класс не потокобезопасен намеренно: его вызывает только главный поток UI.
@@ -12,90 +11,21 @@ from __future__ import annotations
 
 import datetime
 import math
-import statistics
 from collections import deque
 from dataclasses import dataclass
 
 from core.constants import (
     BEST_CELLS_SHOWN,
     CELL_EVENTS_MAX,
-    DIRECTION_LOOKBACK,
     GRAPH_HISTORY,
     JITTER_WINDOW,
     SESSION_LOG_MAX,
     STALE_FACTOR,
     STALE_MIN_SECONDS,
-    TREND_EMA_ALPHA,
-    TREND_ENTER_DB,
-    TREND_EXIT_DB,
 )
 from core.models import METRICS, NR_METRICS, CellKey, Snapshot
 
 TRACKED: tuple[str, ...] = METRICS + NR_METRICS
-
-# Состояния стрелки тенденции.
-TREND_COLLECTING = 'collecting'
-TREND_UP = 'up'
-TREND_DOWN = 'down'
-TREND_FLAT = 'flat'
-
-
-class TrendTracker:
-    """Тенденция метрики с подавлением шума.
-
-    Медиана трёх последних значений → экспоненциальное сглаживание →
-    разность со значением DIRECTION_LOOKBACK тиков назад. Гистерезис:
-    ↑/↓ появляется при |Δ| ≥ enter, а исчезает только при |Δ| < exit —
-    стрелка не «мигает» от замираний ±1 дБ.
-    """
-
-    def __init__(self, lookback: int = DIRECTION_LOOKBACK,
-                 alpha: float = TREND_EMA_ALPHA,
-                 enter: float = TREND_ENTER_DB,
-                 exit_: float = TREND_EXIT_DB) -> None:
-        self.lookback = lookback
-        self.alpha = alpha
-        self.enter = enter
-        self.exit = exit_
-        self._raw: deque[float] = deque(maxlen=3)
-        self._smooth: deque[float] = deque(maxlen=lookback + 1)
-        self._ema: float | None = None
-        self.state = TREND_COLLECTING
-        self.delta: float | None = None
-
-    def reset(self) -> None:
-        self._raw.clear()
-        self._smooth.clear()
-        self._ema = None
-        self.state = TREND_COLLECTING
-        self.delta = None
-
-    def push(self, value: float) -> str:
-        self._raw.append(value)
-        med = statistics.median(self._raw)
-        self._ema = med if self._ema is None else (
-            self.alpha * med + (1 - self.alpha) * self._ema)
-        self._smooth.append(self._ema)
-        if len(self._smooth) <= self.lookback:
-            self.state = TREND_COLLECTING
-            self.delta = None
-            return self.state
-        delta = self._smooth[-1] - self._smooth[0]
-        self.delta = delta
-        if self.state == TREND_UP:
-            if delta < self.exit:
-                self.state = TREND_DOWN if delta <= -self.enter else TREND_FLAT
-        elif self.state == TREND_DOWN:
-            if delta > -self.exit:
-                self.state = TREND_UP if delta >= self.enter else TREND_FLAT
-        elif delta >= self.enter:
-            self.state = TREND_UP
-        elif delta <= -self.enter:
-            self.state = TREND_DOWN
-        else:
-            self.state = TREND_FLAT
-        return self.state
-
 
 @dataclass(frozen=True, slots=True)
 class CellChange:
@@ -173,15 +103,14 @@ class SignalState:
 
     def __init__(self, history: int = GRAPH_HISTORY,
                  log_max: int = SESSION_LOG_MAX,
-                 trend_param: str = 'sinr', *, track_trend: bool = True) -> None:
-        self._track_trend = track_trend
+                 graph_param: str = 'sinr') -> None:
         self._history_len = history
         self._log_max = log_max
-        self.trend_param = trend_param
+        self.graph_param = graph_param
         self._clear()
 
     def _clear(self) -> None:
-        """Пустое состояние сессии (размеры буферов и метрика тренда — прежние)."""
+        """Пустое состояние сессии (размеры буферов и метрика графика — прежние)."""
         self.history: dict[str, deque[float]] = {
             p: deque(maxlen=self._history_len) for p in TRACKED}
         self.history_times: dict[str, deque[float]] = {
@@ -193,7 +122,6 @@ class SignalState:
         self.events: deque[CellChange] = deque(maxlen=CELL_EVENTS_MAX)
         self.cells: dict[tuple[str, CellKey], CellStats] = {}   # (PLMN, сота)
         self.observed_bands: set[int] = set()
-        self.tracker = TrendTracker()
         self.last: Snapshot | None = None
         self.last_ok: float | None = None
         self._cell: CellKey | None = None
@@ -203,16 +131,11 @@ class SignalState:
 
     # ---- управление ----
 
-    def set_trend_param(self, param: str) -> None:
-        if param != self.trend_param:
-            self.trend_param = param
-            self.tracker.reset()
-
     def reset_peaks(self) -> None:
         self.peaks = dict.fromkeys(TRACKED)
 
     def reset(self) -> None:
-        """Полный сброс (новое подключение). Выбранная метрика тренда сохраняется."""
+        """Полный сброс (новое подключение). Выбранная метрика графика сохраняется."""
         self._clear()
 
     # ---- приём данных ----
@@ -230,7 +153,6 @@ class SignalState:
             for p in TRACKED:
                 self.history[p].append(float('nan'))
                 self.history_times[p].append(now)
-            self.tracker.reset()
             if not preserve_cell:
                 self._cell = None
             self._rsrp_in_cell = 0
@@ -259,15 +181,6 @@ class SignalState:
             self._rsrp_in_cell = 0
         if snap.metric('rsrp') is not None:
             self._rsrp_in_cell += 1
-
-        if self._track_trend:
-            value = snap.metric(self.trend_param)
-            if value is not None:
-                self.tracker.push(value)
-            else:
-                # Метрика пропала (например, NR при уходе с 5G): без данных
-                # стрелка не должна давать прежнее указание.
-                self.tracker.reset()
 
         self.observed_bands.update(snap.bands)
         self._append_log(snap, wall)
@@ -310,8 +223,6 @@ class SignalState:
             change = CellChange(wall.strftime('%H:%M:%S'), self._cell, key,
                                 self._cell_label, label)
             self.events.append(change)
-            # Сравнивать уровень двух разных сот бессмысленно — тренд заново.
-            self.tracker.reset()
         self._cell = key
         self._cell_plmn = snap.plmn
         self._cell_label = label
@@ -362,10 +273,6 @@ class SignalState:
         if not all(math.isfinite(v) for v in recent):
             return None
         return max(recent) - min(recent)
-
-    @property
-    def trend(self) -> str:
-        return self.tracker.state
 
     def age(self, now: float) -> float | None:
         return None if self.last_ok is None else now - self.last_ok

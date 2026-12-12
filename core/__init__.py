@@ -7,7 +7,7 @@ Hua4GMon core: логика, общая для Windows (Tkinter) и Android (Kiv
     models           — типизированный снимок состояния модема (Snapshot).
     signal_analysis  — оценка качества сигнала.
     rf               — RF-аналитика: CA, MIMO, аплинк, советы монтажнику.
-    state            — состояние сессии: пики, тренд, соты, лог, устаревание.
+    state            — состояние сессии: пики, соты, лог, устаревание.
     band_lock        — безопасное планирование Band Lock (read-modify-write).
     errors           — классификация и понятные сообщения об ошибках.
     router           — сессия с роутером (единственный импорт huawei_lte_api).
@@ -35,7 +35,6 @@ from core.constants import (
     ANTENNA_MODES,
     BAND_FREQ_MAP,
     CONTROL_HOSTS_NEUTRAL,
-    DIRECTION_LOOKBACK,
     DISCOVERY_CANDIDATES,
     EARFCN_RANGES,
     GRAPH_HISTORY,
@@ -131,14 +130,9 @@ from core.signal_analysis import (
     evaluate_signal,
 )
 from core.state import (
-    TREND_COLLECTING,
-    TREND_DOWN,
-    TREND_FLAT,
-    TREND_UP,
     CellChange,
     CellStats,
     SignalState,
-    TrendTracker,
 )
 from core.whitelist import (
     ProbeResult,
@@ -160,7 +154,7 @@ __all__ = [
     "plan_restore", "verify",
     # constants
     "ANTENNA_MODES", "BAND_FREQ_MAP", "CONTROL_HOSTS_NEUTRAL",
-    "DIRECTION_LOOKBACK", "DISCOVERY_CANDIDATES", "EARFCN_RANGES",
+    "DISCOVERY_CANDIDATES", "EARFCN_RANGES",
     "GRAPH_HISTORY", "GRAPH_MIN_SPAN", "JITTER_WINDOW", "LTE_BAND_TABLE",
     "LTEBAND_AUTO_ALL", "NETBAND_AUTO_MASK", "NETMODE_AUTO", "NETMODE_LTE_ONLY",
     "PARAM_RANGES", "PLMN_MAP", "REGION_BANDS", "SESSION_LOG_MAX",
@@ -196,8 +190,7 @@ __all__ = [
     # signal_analysis
     "calculate_overall_health", "curve_score", "evaluate_signal",
     # state
-    "TREND_COLLECTING", "TREND_DOWN", "TREND_FLAT", "TREND_UP",
-    "CellChange", "CellStats", "SignalState", "TrendTracker",
+    "CellChange", "CellStats", "SignalState",
     # whitelist
     "ProbeResult", "WhitelistReport", "analyze_whitelist_results",
     "probe_host", "run_whitelist_check",

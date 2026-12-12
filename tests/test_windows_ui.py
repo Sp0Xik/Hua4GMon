@@ -117,7 +117,7 @@ def test_demo_monitoring(app):
     app.graph_param.set('rsrp')
     app._on_graph_param()
     assert app.signal_graph.param == "rsrp"
-    assert app.state.trend_param == 'rsrp'
+    assert app.state.graph_param == 'rsrp'
     app.reset_peaks()
     assert app.state.peaks['rsrp'] is None
     assert sorted(app.band_vars) == sorted(set(demo_mod.DEMO_SUPPORTED_BANDS))
@@ -189,7 +189,7 @@ def test_language_switch_keeps_state(app):
     try:
         assert app.status_label.cget('text') == "🧪 Test mode"
         assert app.tower_line.cget('text') != "—"
-        assert app.signal_graph.param == app.state.trend_param
+        assert app.signal_graph.param == app.state.graph_param
         assert pump(app, lambda: len(app.state.log) >= 3)
     finally:
         core.set_language("ru")
@@ -212,6 +212,10 @@ def test_exports(app, tmp_path, monkeypatch):
                         lambda **k: str(csv_path if k['defaultextension'] == '.csv' else diag_path))
     app.export_csv()
     assert csv_path.read_text(encoding='utf-8-sig').startswith("ts;rsrp")
+    with monkeypatch.context() as mp:
+        mp.setattr(main.messagebox, "askyesno", lambda *a, **k: False)
+        app.save_diagnostics()
+        assert not app._busy and not diag_path.exists()
     app.save_diagnostics()
     assert pump(app, lambda: not app._busy and diag_path.exists())
     report = json.loads(diag_path.read_text(encoding='utf-8'))

@@ -279,9 +279,15 @@ class RouterSession:
         """Не оставляем мобильные данные выключенными после reattach."""
         try:
             self._require().dial_up.set_mobile_dataswitch(1)
-            self._data_off_pending = False
         except Exception:
-            logger.warning("Could not re-enable mobile data", exc_info=True)
+            logger.warning("Mobile data enable request failed", exc_info=True)
+        # A lost response can mean success, and an OK can precede the change.
+        try:
+            state = self._require().dial_up.mobile_dataswitch() or {}
+            if str(state.get('dataswitch', '')).strip() == '1':
+                self._data_off_pending = False
+        except Exception:
+            logger.warning("Could not verify mobile data", exc_info=True)
 
     def _close_locked(self) -> None:
         if self._data_off_pending and self._client is not None:
@@ -553,18 +559,12 @@ class RouterSession:
             self._require().device.set_control(ControlModeEnum.REBOOT)
 
     def reattach(self, pause: float = 3.0,
-                 sleep: Callable[[float], None] = time.sleep) -> bool:
-        """Переподключить мобильную связь без перезагрузки роутера.
-
-        Выключает и снова включает мобильные данные: модем отпускает
-        соединение. Смена соты и улучшение сигнала не гарантируются. Включение повторяется до трёх раз; флаг гарантирует, что
-        close() включит данные, даже если приложение закрыли в паузе.
-        Hardware validation required.
+                 sleep: Callable[[float], None] = time.sleep) -> bool | None:
+        """True — команда подтверждена, None — данные включены, но отключение
+        не подтверждено, False — не удалось подтвердить восстановление.
         """
         with self._lock:
             client = self._require()
-            # Флаг — до запроса: если роутер выключил данные, а ответ
-            # потерялся, close()/open() всё равно включат их обратно.
             data = client.dial_up.mobile_dataswitch() or {}
             switch = str(data.get('dataswitch', '')).strip()
             if switch == '0':
@@ -572,18 +572,24 @@ class RouterSession:
             if switch != '1':
                 raise ValueError(t('Состояние мобильных данных неизвестно. Переподключение отменено.'))
             self._data_off_pending = True
-            client.dial_up.set_mobile_dataswitch(0)
-        sleep(pause)
-        for attempt in range(3):
             try:
-                with self._lock:
-                    self._require().dial_up.set_mobile_dataswitch(1)
-                    self._data_off_pending = False
-                return True
+                client.dial_up.set_mobile_dataswitch(0)
             except Exception:
-                logger.warning("Re-enable mobile data failed (attempt %d)",
-                               attempt + 1, exc_info=True)
+                logger.warning("Mobile data disable response lost", exc_info=True)
+                confirmed = False
+            else:
+                confirmed = True
+        if confirmed:
+            sleep(pause)
+        for attempt in range(3):
+            with self._lock:
+                if self._data_off_pending and self._client is not None:
+                    self._restore_mobile_data_locked()
+                if not self._data_off_pending:
+                    return True if confirmed else None
+            if attempt < 2:
                 sleep(1.0)
+        # Keep the pending flag for close/open if the router is unreachable.
         return False
 
     # ---- диагностика ----

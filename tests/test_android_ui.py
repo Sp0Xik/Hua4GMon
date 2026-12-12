@@ -35,6 +35,25 @@ def test_speed_screen_requires_real_connection(app):
     app.go("connection")
 
 
+def test_speed_graph_tracks_current_run(app):
+    from core.speedtest import Reading, Status
+
+    app.disconnect()
+    app.go("speed")
+    graph = app.sm.ids.speed_graph
+    try:
+        app.speed_test.reading = Reading(Status.UPLOAD, download_rates=((0.4, 12.0),),
+                                         upload_rates=((0.4, 4.0),))
+        app.refresh_speed()
+        assert graph.reading == app.speed_test.reading
+        app.speed_test.reading = Reading(Status.SELECT)
+        app.refresh_speed()
+        assert not graph.reading.download_rates and not graph.reading.upload_rates
+    finally:
+        app.speed_test.reading = Reading()
+        app.go("connection")
+
+
 def test_packaged_android_entrypoint(tmp_path):
     """Запуск в структуре APK: android_main.py доступен только как main.py."""
     root = Path(__file__).resolve().parents[1]
@@ -223,7 +242,11 @@ def test_diagnostics_to_clipboard(app, monkeypatch):
     copied = {}
     from kivy.core import clipboard
     monkeypatch.setattr(clipboard.Clipboard, "copy", lambda text: copied.setdefault('t', text))
+    prompt = []
+    monkeypatch.setattr(app, "confirm", lambda *args: prompt.append(args))
     app.copy_diagnostics()
+    assert "Cell ID" in prompt[0][1] and not copied and not app._busy
+    prompt[0][-1]()
     assert pump(lambda: not app._busy and 't' in copied)
     assert '"app_version"' in copied['t'] and "860000000000001" not in copied['t']
 
@@ -541,7 +564,7 @@ def test_lte_nr_graphs_main_and_fullscreen(app):
     pump(lambda: False, 0.15)
     try:
         app.state.reset()
-        app.state.trend_param = 'sinr'
+        app.state.graph_param = 'sinr'
         for now in range(3):
             app.state.ingest(core.Snapshot(registration='registered', sinr=5 + now,
                                            nr_sinr=20 + now), float(now))
