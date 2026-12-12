@@ -25,6 +25,16 @@ import core.demo as demo_mod  # noqa: E402
 import core.router as router_mod  # noqa: E402
 
 
+def test_speed_screen_requires_real_connection(app):
+    app.disconnect()
+    app.go("speed")
+    assert app.sm.ids.speed_action.disabled
+    assert "роутеру" in app.sm.ids.speed_result.text
+    app.toggle_speed()
+    assert not app.speed_test.running
+    app.go("connection")
+
+
 def test_packaged_android_entrypoint(tmp_path):
     """Запуск в структуре APK: android_main.py доступен только как main.py."""
     root = Path(__file__).resolve().parents[1]
@@ -103,6 +113,7 @@ def ensure_online(app):
 
 def test_starts_on_connection_screen(app):
     assert app.sm.current == 'connection'
+    assert app.sm.current_screen.ids.version_label.text == f'v{core.__version__}'
 
 
 def test_invalid_ip_shows_error(app):
@@ -276,6 +287,13 @@ def test_beeper_survives_reconnect(app, monkeypatch):
     app._stop_beeps()
     app._beep_tick(0)
     assert beeps == [2500, 300]
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: -2)
+    app.set_graph_param('rsrp')
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps[-1] == 2360
+    app.set_graph_param('sinr')
+    app._stop_beeps()
     app.sound_on = False
     app._stop_beeps()
 

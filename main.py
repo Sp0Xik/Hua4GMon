@@ -57,6 +57,7 @@ from core import (
     Snapshot,
     __version__,
     advice,
+    beep_frequency,
     build_diagnostics,
     calculate_overall_health,
     configure_library_logging,
@@ -90,7 +91,7 @@ from core import (
 )
 from core.graph import GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
-from core.signal_analysis import beep_frequency
+from core.speedtest import SpeedTest
 
 try:
     import winsound
@@ -346,6 +347,7 @@ class Hua4GMon:
         self.state = SignalState(track_trend=False, trend_param='sinr')
         self.session: RouterSession | None = None
         self.worker: SessionWorker | None = None
+        self.speed_test = SpeedTest()
         self.demo_modem: DemoModem | None = None
         self.link = 'offline'           # offline | connecting | online | reconnecting
         self._interval_seconds = 1.0
@@ -448,6 +450,29 @@ class Hua4GMon:
         self.notebook.add(self.tab_status, text=t("📊 Состояние"))
         self.notebook.add(self.tab_whitelist, text=t("🛡 Белые списки (РФ)"))
 
+        tab = ttk.Frame(self.notebook, padding=16)
+        self.notebook.add(tab, text=t("Скорость"))
+        self.speed_label = ttk.Label(tab, anchor="center", font=("Segoe UI", 13))
+        self.speed_label.pack(pady=(8, 14))
+        panel = ttk.Frame(tab)
+        panel.pack(fill="both", expand=True)
+        self.speed_cards = []
+        for index, (title, value, unit) in enumerate(self.speed_test.reading.metrics()):
+            row, col = divmod(index, 2)
+            panel.columnconfigure(col, weight=1, uniform="metric")
+            panel.rowconfigure(row, weight=1)
+            card = ttk.LabelFrame(panel, text=title, padding=8)
+            card.grid(row=row, column=col, sticky="nsew", padx=5, pady=5)
+            label = ttk.Label(card, text=value, anchor="center", font=("Segoe UI", 26, "bold"))
+            label.pack(expand=True, fill="x")
+            ttk.Label(card, text=unit, anchor="center").pack(fill="x")
+            self.speed_cards.append(label)
+        self.speed_details = ttk.Label(tab, justify="center", anchor="center")
+        self.speed_details.pack(pady=5)
+        self.speed_button = ttk.Button(tab, command=self.toggle_speed)
+        self.speed_button.pack(pady=5)
+        ttk.Label(tab, text=t("Тест через Яндекс расходует до 48 МиБ тестовых данных.")).pack()
+        self.refresh_speed()
         self.build_settings_tab()
         self.build_monitor_tab()
         self.build_network_tab()
@@ -508,7 +533,29 @@ class Hua4GMon:
 
     # ---------- вкладка «Подключение» ----------
 
+    def toggle_speed(self) -> None:
+        if self.speed_test.running:
+            self.speed_test.cancel()
+        elif self.session is not None and self.link == 'online' and self.demo_modem is None:
+            self.speed_test.start(self.session.ip)
+        self.refresh_speed()
+
+    def refresh_speed(self) -> None:
+        ready = self.session is not None and self.link == 'online' and self.demo_modem is None
+        busy = self.speed_test.running
+        reading = self.speed_test.reading
+        label = t(reading.status) if reading.status else (t("Готов к замеру") if ready else t("Подключитесь к роутеру для замера."))
+        action = t("Остановить") if busy else t("Измерить")
+        for card, (_, value, _) in zip(self.speed_cards, reading.metrics(), strict=True):
+            card.configure(text=value)
+        self.speed_details.configure(text=reading.details())
+        self.speed_label.configure(text=label)
+        self.speed_button.configure(text=action, state="normal" if ready or busy else "disabled")
+
     def build_settings_tab(self) -> None:
+        self.version_label = ttk.Label(self.tab_settings, text=f"v{__version__}",
+                                       font="TkSmallCaptionFont", anchor="center")
+        self.version_label.pack(side=tk.BOTTOM, fill=tk.X, pady=(4, 8))
         frame = ttk.LabelFrame(self.tab_settings, text=t("Параметры роутера"), padding=10)
         frame.pack(fill=tk.X, padx=10, pady=10)
 
@@ -1037,6 +1084,8 @@ class Hua4GMon:
 
     def disconnect(self) -> None:
         """Мгновенно для UI: выход из роутера выполняет фоновый поток."""
+        self.speed_test.cancel()
+        self.speed_test = SpeedTest()
         self.survey.stop()
         if self.worker is not None:
             self.worker.stop()
@@ -1282,6 +1331,9 @@ class Hua4GMon:
     def _tick(self) -> None:
         """Каждые 0.5 с: признак устаревших данных."""
         try:
+            self.refresh_speed()
+            if self.session is not None:
+                self.session.read_lte_rank = self.notebook.select() == str(self.tab_status)
             if self.link in ('online', 'reconnecting') and self.state.last is not None:
                 stale = self.state.is_stale(time.monotonic(), self._interval_seconds)
                 self._render_staleness(stale)
@@ -1294,6 +1346,7 @@ class Hua4GMon:
             age = self.state.age(time.monotonic()) or 0
             self.health_text_lbl.config(text=t("⚠ Данные устарели — нет ответа {s:.0f} с").format(
                 s=age), fg=ERR_FG)
+            self.stat_labels['lte_rank'].config(text=t('Нет подтверждённых данных'))
             for widgets in self.lbl_vars.values():
                 widgets['val'].config(fg='#aaaaaa')
         self._render_roof(stale)
@@ -1422,7 +1475,7 @@ class Hua4GMon:
         lbl['mod'].config(text=" / ".join(mods) if mods else "-")
         lbl['mimo'].config(text=format_mimo(snap.transmode) if snap.transmode else "-")
         lbl['matrix'].config(text=snap.mimo_matrix or '—')
-        lbl['lte_rank'].config(text=t('Нет подтверждённых данных'))
+        lbl['lte_rank'].config(text=snap.lte_rank_label)
         lbl['nr_rank'].config(text=format_rank(snap.nr_rank))
         cqi = "-"
         if snap.cqi0 is not None:

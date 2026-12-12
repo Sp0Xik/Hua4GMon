@@ -207,3 +207,45 @@ def test_probe_resolves_and_connects_on_router_network(monkeypatch):
     network.getAllByName.assert_called_once_with("example.org")
     bind.assert_called_once_with(sock, network)
     sock.connect.assert_called_once_with(("203.0.113.7", 443))
+
+
+def test_lte_rank_is_optional_fresh_and_independent_of_nr():
+    with FakeRouter() as router:
+        router.state.ri = {'ri': '2'}
+        router.state.signal['nrrank'] = '3'
+        session = RouterSession(router.address, PASSWORD)
+        session.open()
+        try:
+            assert build_snapshot(session.fetch()).lte_rank is None
+            assert '/api/device/ri' not in router.state.gets
+            session.read_lte_rank = True
+            timeout = session._connection.timeout
+            snap = build_snapshot(session.fetch())
+            assert (snap.lte_rank_label, snap.nr_rank) == ('RI 2', 3)
+            assert session._connection.timeout == timeout
+            router.state.ri = {'ri': '1'}
+            assert build_snapshot(session.fetch()).lte_rank == 1
+            router.state.ri = None
+            for _ in range(2):
+                snap = build_snapshot(session.fetch())
+                assert snap.lte_rank is None and snap.rsrp == -88
+            assert router.state.gets.count('/api/device/ri') == 3
+            router.state.ri = {'ri': '4'}
+            session.open()
+            assert build_snapshot(session.fetch()).lte_rank == 4
+            session.read_lte_rank = False
+            assert build_snapshot(session.fetch()).lte_rank is None
+            dumps, _ = session.collect_diagnostics()
+            assert dumps['device_ri']['ri'] == '4'
+        finally:
+            session.close()
+
+
+def test_rank_requires_explicit_lte_observation_and_registration():
+    data = {'ServiceStatus': '2', 'rsrp': '-88', 'nrrank': '3', 'cqi0': '13',
+            'cqi1': '9', 'transmode': 'TM[4]', 'mimo': '4x4', 'ri': '2'}
+    for value in (None, '', '0', '9', '2.5', '2x2', 'RI 2', False, [1]):
+        assert build_snapshot({**data, '_lte_ri': value}).lte_rank is None
+    data['_lte_ri'] = '2'
+    for change in ({'ServiceStatus': '1'}, {'_network_uncertain': True}, {'rsrp': None}):
+        assert build_snapshot({**data, **change}).lte_rank is None

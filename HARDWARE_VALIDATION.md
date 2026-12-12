@@ -1,5 +1,9 @@
 # Проверка на реальном оборудовании
 
+## Скорость через Яндекс Интернетометр
+
+Для `core/speedtest.py` проверить на Huawei с работающим LTE: на Windows по кабелю и на Android по Wi-Fi с включённой мобильной передачей данных. Запустить «Скорость», записать приём и отдачу, повторить на том же устройстве в официальном Интернетометре. Короткий тест ограничивает объём данных, поэтому цифры могут отличаться. На Android отключить Wi-Fi во время замера: тест должен остановиться с ошибкой, без перехода на SIM телефона. На Windows проверить также со вторым сетевым адаптером и VPN. Проверить отмену, отключение сессии и повторный запуск.
+
 Hua4GMon 1.4.0 разработан и проверен без физического роутера и телефона:
 логика покрыта тестами на симуляторе модема и на поддельном HTTP-роутере,
 с которым работает настоящая huawei-lte-api. Ниже — всё, что
@@ -108,7 +112,7 @@ MAC-, IP- и DNS-адреса в диагностике уже замаскир�
 
 ### 6. `mimo_status` — CQI и ранг MIMO
 - Сравнить CQI0/CQI1 и TM с веб-интерфейсом B636-336. Отсутствие второго CQI сохраняется как отсутствие данных.
-- На 5G CPE сопоставить число потоков NR с полем `nrrank`. Для LTE нужен подтверждённый источник ранга конкретной прошивки.
+- На 5G CPE сопоставить число потоков NR с полем `nrrank`. Для LTE открыть «Состояние» (Windows) или «Информация» (Android). Сопоставить RI при скачивании и в простое с ответом `GET /api/device/ri` в диагностике (`device_ri.ri`) и веб-интерфейсом. Проверить смену соты, отключение сети и прошивку без RI. При отсутствии значения старый ранг не должен сохраняться.
 - Для `android_probe_connection` проверить телефон с работающей SIM и Wi-Fi роутера без интернета. После отключения интернета у роутера внешние цели должны стать недоступными даже при доступности через SIM. Повторить с VPN.
 
 ### 7. `parse_pusch_power` — мощность передатчика
@@ -352,6 +356,6 @@ MAC-, IP- и DNS-адреса в диагностике уже замаскир�
 
 - core/local_transport.py: `bind_android_socket`. Android API 24+: only router TCP sockets are bound with android_setsocknetwork to the Wi-Fi/Ethernet network containing its IPv4 address. Check with mobile data on/off, no SIM in router, disabled WAN, reconnect and two simultaneous local interfaces. Expected: login and monitoring work without WAN; unrelated traffic is not rebound. Multiple matching local networks fail explicitly rather than choosing arbitrarily.
 - core/router.py: `_extra_cell_sources`. GET device/nbrcellinfo and device/seccellinfo during scanner collection only, bounded timeout, unsupported endpoints remembered. Diagnostics retain masked raw responses. Verify schemas on B636 HarmonyOS 4.0.0.1. Unknown packed vendor formats are not interpreted as serving cells.
-- NR rank: device/signal.nrrank is documented by https://github.com/yuan-666/cpemanager/blob/main/docs/API_REFERENCE.md . Range 1..8 only; no rank inferred from TM/CQI. LTE rank on B636 remains unconfirmed and is explicitly unavailable until its actual API field is captured.
+- NR rank: device/signal.nrrank is documented by https://github.com/yuan-666/cpemanager/blob/main/docs/API_REFERENCE.md . Range 1..8 only; no rank inferred from TM/CQI. LTE RI uses optional GET /api/device/ri (reported for H168-383 in [cpe-dash](https://github.com/cky008/cpe-dash/blob/main/docs/dev/protocol.md)). B636-336 support is not hardware-verified. RI is a rank indicator, not a count of physical antennas or a guarantee of scheduled layers.
 - LTE carrier descriptions: distinct bandwidth@EARFCN(Band) components preserve B7+B7. Validate against the web UI under traffic and idle; no neighbour is promoted to an active carrier.
 - Sources for read-only additional endpoints: https://pkg.go.dev/github.com/lvcdy/huawei-lte-api-go/api ; Android socket binding: https://developer.android.com/ndk/reference/group/networking .

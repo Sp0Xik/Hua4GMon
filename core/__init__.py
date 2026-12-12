@@ -126,6 +126,7 @@ from core.router import (
     library_version,
 )
 from core.signal_analysis import (
+    beep_frequency,
     calculate_overall_health,
     curve_score,
     evaluate_signal,
@@ -194,7 +195,7 @@ __all__ = [
     "RouterConfig", "RouterSession", "SessionWorker",
     "configure_library_logging", "library_self_test", "library_version",
     # signal_analysis
-    "calculate_overall_health", "curve_score", "evaluate_signal",
+    "beep_frequency", "calculate_overall_health", "curve_score", "evaluate_signal",
     # state
     "TREND_COLLECTING", "TREND_DOWN", "TREND_FLAT", "TREND_UP",
     "CellChange", "CellStats", "SignalState", "TrendTracker",
