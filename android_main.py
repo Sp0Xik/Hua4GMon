@@ -129,7 +129,7 @@ from core import (
 )
 from core.graph import GestureViewport, GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
-from core.speedtest import SpeedTest
+from core.speedtest import PHASE_SECONDS, Reading, SpeedTest
 
 APP_NAME = "Hua4GMon"
 
@@ -310,36 +310,12 @@ class CardLabel(Label):
             1, available / max(1, width), max(1, self.height - dp(2)) / max(1, height))
 
 
-class SignalGraph(Widget):
-    """Линейный график: автомасштаб, линия пика, признак устаревания.
-
-    Размеры — в dp/sp; текстуры подписей кэшируются (подписи оси почти
-    не меняются, а создание текстуры — самая дорогая часть отрисовки).
-    """
-
+class _Chart(Widget):
     _TEX_CACHE_MAX = 96
 
     def __init__(self, **kw: Any) -> None:
         super().__init__(**kw)
-        self.viewport = GraphViewport()
-        self._values: list[float] = []
-        self._peak: float | None = None
-        self._param = 'sinr'
-        self._stale = False
         self._tex: dict[tuple, Any] = {}
-        self.bind(pos=lambda *a: self._redraw(), size=lambda *a: self._redraw())
-
-    def set_data(self, values: list[float], param: str, peak: float | None,
-                 stale: bool, times: list[float] | None = None,
-                 comparison_values: list[float] | None = None,
-                 comparison_times: list[float] | None = None) -> None:
-        self._values = list(values)
-        self._param = param
-        self._peak = peak
-        self._stale = stale
-        self.viewport.update(self._values, times or [], param, peak,
-                             comparison_values, comparison_times)
-        self._redraw()
 
     def _texture(self, text: str, size: float, color: tuple, bold: bool = False) -> Any:
         key = (text, size, color, bold)
@@ -353,6 +329,105 @@ class SignalGraph(Widget):
                 self._tex.clear()
             self._tex[key] = tex
         return tex
+
+
+class SpeedGraph(_Chart):
+    """Both phases share a scale and start at their own zero."""
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.reading = Reading()
+        self.style = ('dark', '')
+        self.bind(pos=self._draw, size=self._draw)
+
+    def update(self, reading: Reading, theme: str) -> None:
+        style = (theme, t("Мбит/с"))
+        if reading != self.reading or style != self.style:
+            self.reading, self.style = reading, style
+            self._draw()
+
+    def _draw(self, *_: Any) -> None:
+        from kivy.graphics import Color, Ellipse, Line, Rectangle
+        name, unit = self.style
+        theme = THEMES[name]
+        ink = tuple(theme['c_sub'])
+        colors = ((0.15, 0.81, 1, 1), (1, 0.68, 0.24, 1)) if name == 'dark' else (
+            (0, 0.29, 0.68, 1), (0.66, 0.22, 0, 1))
+        series = (self.reading.download_rates, self.reading.upload_rates)
+        points = series[0] + series[1]
+        seconds = max(PHASE_SECONDS, math.ceil(max((x for x, _ in points), default=0)))
+        peak = max((y for _, y in points), default=0)
+        step = 10 ** math.floor(math.log10(max(peak, 0.1) / 4))
+        top = 4 * step * math.ceil(max(peak, 0.1) / (4 * step)) if peak else 100
+        self.canvas.clear()
+        labels = [self._texture(f"{top * i / 4:g}", sp(11), ink) for i in range(5)]
+        left = self.x + max(tex.width for tex in labels) + dp(11)
+        bottom = self.y + dp(26)
+        w, h = self.right - left - dp(20), self.height - dp(64)
+        if min(w, h) < dp(20):
+            return
+        with self.canvas:
+            Color(*theme['c_graph_bg'])
+            Rectangle(pos=self.pos, size=self.size)
+            for i, tex in enumerate(labels):
+                y = bottom + h * i / 4
+                Color(*theme['c_grid'])
+                Line(points=[left, y, left + w, y])
+                Color(1, 1, 1, 1)
+                Rectangle(texture=tex, pos=(left - tex.width - dp(5), y - tex.height / 2),
+                          size=tex.size)
+            for i in range(seconds + 1):
+                if i not in (0, seconds) and w / seconds < dp(24):
+                    continue
+                x = left + w * i / seconds
+                tick = f"{i} {t('с')}" if i == seconds else str(i)
+                tex = self._texture(tick, sp(11), ink)
+                Rectangle(texture=tex, pos=(x - tex.width / 2, self.y + dp(5)), size=tex.size)
+            titles = (t("Скачивание"), t("Отдача"), unit)
+            for i, title in enumerate(titles):
+                tex = self._texture(title, min(sp(13), self.width / 25), (*colors, ink)[i], True)
+                x = self.x + self.width * (i + 0.5) / 3
+                Rectangle(texture=tex, pos=(x - tex.width / 2, self.top - dp(6) - tex.height),
+                          size=tex.size)
+            for samples, color in zip(series, colors, strict=True):
+                if not samples:
+                    continue
+                Color(*color)
+                coords = [left, bottom + h * samples[0][1] / top]
+                for elapsed, rate in samples:
+                    coords.extend((left + w * elapsed / seconds, bottom + h * rate / top))
+                Line(points=coords, width=dp(1.6), joint='round')
+                r = dp(3)
+                Ellipse(pos=(coords[-2] - r, coords[-1] - r), size=(2 * r, 2 * r))
+
+
+class SignalGraph(_Chart):
+    """Линейный график: автомасштаб, линия пика, признак устаревания.
+
+    Размеры — в dp/sp; текстуры подписей кэшируются (подписи оси почти
+    не меняются, а создание текстуры — самая дорогая часть отрисовки).
+    """
+
+    def __init__(self, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.viewport = GraphViewport()
+        self._values: list[float] = []
+        self._peak: float | None = None
+        self._param = 'sinr'
+        self._stale = False
+        self.bind(pos=lambda *a: self._redraw(), size=lambda *a: self._redraw())
+
+    def set_data(self, values: list[float], param: str, peak: float | None,
+                 stale: bool, times: list[float] | None = None,
+                 comparison_values: list[float] | None = None,
+                 comparison_times: list[float] | None = None) -> None:
+        self._values = list(values)
+        self._param = param
+        self._peak = peak
+        self._stale = stale
+        self.viewport.update(self._values, times or [], param, peak,
+                             comparison_values, comparison_times)
+        self._redraw()
 
     def zoom(self, axis: str, factor: float) -> None:
         self.viewport.zoom(axis, factor)
@@ -718,7 +793,7 @@ ScreenManager:
                 BoxLayout:
                     orientation: 'vertical'
                     size_hint_y: None
-                    height: self.minimum_height
+                    height: max(self.minimum_height, self.parent.height if self.parent else 0)
                     padding: dp(8)
                     spacing: dp(8)
                     AutoLabel:
@@ -737,15 +812,18 @@ ScreenManager:
                             id: speed_card2
                         SpeedCard:
                             id: speed_card3
+                    SpeedGraph:
+                        id: speed_graph
+                        size_hint_min_y: dp(136)
                     AutoLabel:
                         id: speed_details
                         halign: 'center'
-                    ActionButton:
-                        id: speed_action
-                        on_release: app.toggle_speed()
                     AutoLabel:
                         id: speed_hint
                         halign: 'center'
+            ActionButton:
+                id: speed_action
+                on_release: app.toggle_speed()
 
 <MetricScreen>:
     name: 'metric'
@@ -1453,6 +1531,7 @@ class Hua4GMonApp(App):
         for i, (title, value, unit) in enumerate(reading.metrics()):
             card = ids[f"speed_card{i}"]
             card.caption, card.value, card.unit = title, value, unit
+        ids.speed_graph.update(reading, self.theme_name)
         ids.speed_details.text = reading.details()
         ids.speed_result.text = label
         ids.speed_action.text = action

@@ -35,6 +35,25 @@ def test_speed_screen_requires_real_connection(app):
     app.go("connection")
 
 
+def test_speed_graph_tracks_current_run(app):
+    from core.speedtest import Reading, Status
+
+    app.disconnect()
+    app.go("speed")
+    graph = app.sm.ids.speed_graph
+    try:
+        app.speed_test.reading = Reading(Status.UPLOAD, download_rates=((0.4, 12.0),),
+                                         upload_rates=((0.4, 4.0),))
+        app.refresh_speed()
+        assert graph.reading == app.speed_test.reading
+        app.speed_test.reading = Reading(Status.SELECT)
+        app.refresh_speed()
+        assert not graph.reading.download_rates and not graph.reading.upload_rates
+    finally:
+        app.speed_test.reading = Reading()
+        app.go("connection")
+
+
 def test_packaged_android_entrypoint(tmp_path):
     """Запуск в структуре APK: android_main.py доступен только как main.py."""
     root = Path(__file__).resolve().parents[1]

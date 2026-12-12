@@ -78,6 +78,7 @@ def test_measurement(monkeypatch, mode):
         else:
             assert run.reading.latency == 12 and run.reading.jitter == 2.75
         assert run.reading.received == run.reading.sent == speed.WORKER_LIMIT * speed.WORKERS
+        assert run.reading.download_rates and run.reading.upload_rates
         assert run.reading.download > 0 and run.reading.upload > 0
         assert all(sum(values) == speed.WORKER_LIMIT * speed.WORKERS for values in sizes.values())
         assert "mos.cdn.yandex.net" in run.reading.text()
@@ -137,3 +138,14 @@ def test_desktop_route(monkeypatch):
         connect(("example.test", 443), 3)
     connect(("example.test", 443), 3)
     dial.assert_called_once_with(("192.0.2.2", 443), 3, source_address=("10.0.0.2", 0))
+
+
+def test_interval_rates_include_stalls_and_merge_short_tail():
+    rates = speed._Rates()
+    first = rates.sample(0.5, 500_000)
+    assert first == ((0.5, 8.0),)
+    assert rates.sample(1.0, 500_000)[-1] == (1.0, 0.0)
+    assert rates.sample(1.5, 750_000)[-1] == (1.5, 4.0)
+    assert rates.sample(1.6, 800_000)[-1][1] == pytest.approx(4.0)
+    assert len(rates.samples) == 3
+    assert len(first) == 1
