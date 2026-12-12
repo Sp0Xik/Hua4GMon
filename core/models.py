@@ -16,6 +16,7 @@ from typing import Any
 
 from core.carriers import LTECarrier, parse_lte_carriers
 from core.constants import PLMN_MAP
+from core.i18n import t
 from core.parsers import (
     active_bands,
     dl_earfcn,
@@ -103,6 +104,7 @@ class Snapshot:
     tm: int | None = None
     transmode: str = ''
     mimo_matrix: str = ''
+    lte_rank: int | None = None
     nr_rank: int | None = None
     txpower: str = ''
     pusch_dbm: float | None = None
@@ -121,6 +123,11 @@ class Snapshot:
     @property
     def registered(self) -> bool:
         return self.registration == 'registered'
+
+    @property
+    def lte_rank_label(self) -> str:
+        # RI is a rank indicator, not a count of physical antennas or active streams.
+        return f"RI {self.lte_rank}" if self.lte_rank else t('Нет подтверждённых данных')
 
     def display(self) -> Snapshot:
         """Never present unconfirmed radio observations as a serving network."""
@@ -259,6 +266,9 @@ def build_snapshot(raw: Mapping[str, Any],
             plmn = str(data['_observed_plmn'])
             full_name = ''
 
+    ri = str(data.get('_lte_ri', '')).strip()
+    lte_rank = (int(ri) if registration == 'registered' and has_lte
+                and len(ri) == 1 and ri in '12345678' else None)
     matrix = str(data.get('mimo') or '').strip().lower().replace('×', 'x').replace(' ', '')
     dims = matrix.split('x')
     if len(dims) != 2 or any(d not in ('1', '2', '4', '8') for d in dims):
@@ -298,7 +308,7 @@ def build_snapshot(raw: Mapping[str, Any],
         cqi1=to_int(data.get('cqi1')),
         tm=parse_tm(first_present(data, ('transmode', 'TransMode'))),
         transmode=_str(data, ('transmode', 'TransMode')),
-        mimo_matrix=matrix,
+        mimo_matrix=matrix, lte_rank=lte_rank,
         nr_rank=int(str(data['nrrank'])) if str(data.get('nrrank', '')).strip() in tuple(map(str, range(1, 9))) else None,
         txpower=_str(data, ('txpower', 'TxPower', 'tx_power')),
         pusch_dbm=parse_pusch_power(first_present(data, ('txpower', 'TxPower', 'tx_power'))),

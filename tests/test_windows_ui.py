@@ -98,6 +98,11 @@ def online(app):
     assert pump(app, lambda: app.link == 'online' and len(app.state.log) >= 2)
 
 
+def test_connection_version(app):
+    assert app.version_label.cget("text") == f"v{core.__version__}"
+    assert app.version_label.winfo_manager() == "pack"
+
+
 def test_speed_tab_requires_router(app):
     app.refresh_speed()
     assert app.speed_button.instate(["disabled"])

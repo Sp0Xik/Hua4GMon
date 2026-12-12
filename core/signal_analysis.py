@@ -9,6 +9,12 @@ from __future__ import annotations
 from core.constants import HEALTH_CURVES, SIGNAL_THRESHOLDS
 
 
+def beep_frequency(param: str, delta: float) -> int:
+    """Чем ближе к пику — тем выше тон (как парктроник)."""
+    per_db = 70 if param.endswith(('rsrp', 'rssi')) else 110
+    return max(300, min(2500, int(2500 - abs(delta) * per_db)))
+
+
 def evaluate_signal(param: str,
                     val: float | None) -> tuple[str, str, int]:
     """Возвращает (текст_статуса, цвет, процент_качества).
@@ -67,5 +73,5 @@ def calculate_overall_health(rsrp: float | None,
     if overall >= 65:
         return overall, "Хороший сигнал ({pct}%)", "#2ecc71"
     if overall >= 35:
-        return overall, "Средний сигнал — крутите антенну ({pct}%)", "#fdcb6e"
-    return overall, "Слабый сигнал — ищите лучше ({pct}%)", "#d63031"
+        return overall, "Средний сигнал ({pct}%)", "#fdcb6e"
+    return overall, "Слабый сигнал ({pct}%)", "#d63031"

@@ -35,6 +35,7 @@ class FakeRouterState:
     http_errors: dict[tuple[str, str], int] = field(default_factory=dict)
     sessions: set[str] = field(default_factory=set)
     posts: list[tuple[str, dict]] = field(default_factory=list)
+    ri: dict[str, Any] | None = None
     gets: list[str] = field(default_factory=list)
     signal: dict[str, Any] = field(default_factory=lambda: {
         'rsrp': '-88dBm', 'rsrq': '-9.0dB', 'rssi': '-61dBm', 'sinr': '14dB',
@@ -139,6 +140,7 @@ class _Handler(BaseHTTPRequestHandler):
                 'Iccid': '8970102000000000001', 'Msisdn': '+79001234567',
                 'SoftwareVersion': '11.0.3.1', 'workmode': 'LTE'},
             '/api/device/signal': st.signal,
+            '/api/device/ri': st.ri,
             '/api/net/current-plmn': {'State': '0', 'FullName': 'MegaFon',
                                       'ShortName': 'MegaFon', 'Numeric': '25002',
                                       'Rat': '7'},

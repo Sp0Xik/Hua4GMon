@@ -33,6 +33,7 @@ import platform as py_platform
 import sys
 import threading
 import time
+from array import array
 from collections.abc import Callable
 from typing import Any
 
@@ -99,6 +100,7 @@ from core import (
     Snapshot,
     __version__,
     advice,
+    beep_frequency,
     build_diagnostics,
     calculate_overall_health,
     configure_library_logging,
@@ -238,37 +240,69 @@ def set_keep_screen_on(on: bool) -> None:
 
 
 class ToneBeeper:
-    """Короткие сигналы через android.media.ToneGenerator.
+    """Play a 50 ms alignment tone on the Android media stream."""
 
-    Hardware validation required: громкость и задержка на устройстве.
-    """
+    SAMPLE_RATE = 16000
+    FRAMES = SAMPLE_RATE // 20
 
     def __init__(self) -> None:
-        self._tone: Any = None
-        self._tone_id = 0
+        self._track: Any = None
+        self._frequency = None
         if platform != 'android':
             return
         try:
             from jnius import autoclass
-            tone_cls = autoclass('android.media.ToneGenerator')
+            track = autoclass('android.media.AudioTrack')
             audio = autoclass('android.media.AudioManager')
-            self._tone = tone_cls(audio.STREAM_MUSIC, 80)
-            self._tone_id = tone_cls.TONE_PROP_BEEP
+            fmt = autoclass('android.media.AudioFormat')
+            self._buffer = autoclass('java.nio.ByteBuffer')
+            self._track = track(audio.STREAM_MUSIC, self.SAMPLE_RATE,
+                                fmt.CHANNEL_OUT_MONO, fmt.ENCODING_PCM_16BIT,
+                                self.FRAMES * 2, track.MODE_STATIC)
+            if self._track.getState() == track.STATE_UNINITIALIZED:
+                self.release()
         except Exception:
-            logger.warning("ToneGenerator недоступен", exc_info=True)
+            logger.warning("AudioTrack unavailable", exc_info=True)
+            self.release()
 
     @property
     def available(self) -> bool:
-        return self._tone is not None
+        return self._track is not None
 
-    def beep(self, ms: int = 60) -> None:
-        if self._tone is not None:
-            self._tone.startTone(self._tone_id, ms)
+    def beep(self, frequency: int) -> bool:
+        track = self._track
+        if track is None:
+            return False
+        try:
+            if track.getPlayState() != track.PLAYSTATE_STOPPED:
+                track.stop()
+            if frequency != self._frequency:
+                # Short attack and decay avoid clicks at the ends of the tone.
+                fade = self.SAMPLE_RATE // 500
+                step = math.tau * frequency / self.SAMPLE_RATE
+                samples = array('h', (
+                    round(20000 * math.sin(step * i)
+                          * min(i, self.FRAMES - 1 - i, fade) / fade)
+                    for i in range(self.FRAMES)
+                ))
+                pcm = samples.tobytes()
+                buffer = self._buffer.wrap(pcm)
+                if track.write(buffer, len(pcm), track.WRITE_BLOCKING) != len(pcm):
+                    raise RuntimeError("Incomplete AudioTrack buffer")
+                self._frequency = frequency
+            if track.setPlaybackHeadPosition(0) != track.SUCCESS:
+                raise RuntimeError("Cannot rewind AudioTrack")
+            track.play()
+            return True
+        except Exception:
+            logger.warning("Cannot play alignment tone", exc_info=True)
+            self.release()
+            return False
 
     def release(self) -> None:
-        if self._tone is not None:
-            self._tone.release()
-            self._tone = None
+        if self._track is not None:
+            self._track.release()
+            self._track = None
 
 
 # =========================================================
@@ -867,91 +901,99 @@ ScreenManager:
         Rectangle:
             pos: self.pos
             size: self.size
-    ScrollView:
-        bar_width: dp(8)
-        scroll_type: ['bars', 'content']
-        BoxLayout:
-            orientation: 'vertical'
-            size_hint_y: None
-            height: self.minimum_height
-            padding: dp(24)
-            spacing: dp(12)
-            CardLabel:
-                caption: 'Hua4GMon'
-                base_size: sp(38)
-                font_size: sp(38)
-                bold: True
-                color: app.c_text
-                size_hint_y: None
-                height: dp(64)
-            AutoLabel:
-                halign: 'center'
-                text: root.subtitle
-                font_size: sp(15)
-                color: app.c_sub
-                size_hint_y: None
-                height: max(dp(26), self.texture_size[1])
-            AutoLabel:
-                text: root.lbl_ip
+    BoxLayout:
+        orientation: 'vertical'
+        ScrollView:
+            bar_width: dp(8)
+            scroll_type: ['bars', 'content']
             BoxLayout:
+                orientation: 'vertical'
                 size_hint_y: None
-                height: max(dp(50), self.minimum_height)
-                spacing: dp(8)
+                height: self.minimum_height
+                padding: dp(24)
+                spacing: dp(12)
+                CardLabel:
+                    caption: 'Hua4GMon'
+                    base_size: sp(38)
+                    font_size: sp(38)
+                    bold: True
+                    color: app.c_text
+                    size_hint_y: None
+                    height: dp(64)
+                AutoLabel:
+                    halign: 'center'
+                    text: root.subtitle
+                    font_size: sp(15)
+                    color: app.c_sub
+                    size_hint_y: None
+                    height: max(dp(26), self.texture_size[1])
+                AutoLabel:
+                    text: root.lbl_ip
+                BoxLayout:
+                    size_hint_y: None
+                    height: max(dp(50), self.minimum_height)
+                    spacing: dp(8)
+                    TextInput:
+                        id: ip_input
+                        text: '192.168.8.1'
+                        multiline: False
+                        font_size: sp(18)
+                    FlatButton:
+                        text: root.lbl_find
+                        size_hint_x: 0.45
+                        font_size: sp(15)
+                        on_release: root.on_find()
+                AutoLabel:
+                    text: root.lbl_pw
                 TextInput:
-                    id: ip_input
-                    text: '192.168.8.1'
+                    id: pw_input
+                    password: True
                     multiline: False
                     font_size: sp(18)
-                FlatButton:
-                    text: root.lbl_find
-                    size_hint_x: 0.45
+                    size_hint_y: None
+                    height: dp(50)
+                    on_text_validate: root.on_connect()
+                ActionButton:
+                    text: root.lbl_connect
+                    on_release: root.on_connect()
+                AutoLabel:
+                    id: status_lbl
+                    text: ''
                     font_size: sp(15)
-                    on_release: root.on_find()
-            AutoLabel:
-                text: root.lbl_pw
-            TextInput:
-                id: pw_input
-                password: True
-                multiline: False
-                font_size: sp(18)
-                size_hint_y: None
-                height: dp(50)
-                on_text_validate: root.on_connect()
-            ActionButton:
-                text: root.lbl_connect
-                on_release: root.on_connect()
-            AutoLabel:
-                id: status_lbl
-                text: ''
-                font_size: sp(15)
-                color: root.status_color
-                halign: 'center'
-            FlatButton:
-                text: root.lbl_demo
-                size_hint_y: None
-                height: max(dp(48), self.size_hint_min_y)
-                on_release: app.start_demo()
-            FlatButton:
-                text: root.lbl_help
-                size_hint_y: None
-                height: max(dp(44), self.size_hint_min_y)
-                on_release: root.on_help()
-            BoxLayout:
-                size_hint_y: None
-                height: max(dp(44), self.minimum_height)
-                spacing: dp(8)
-                Label:
-                    text: root.lbl_lang
-                    color: app.c_sub
-                    font_size: sp(14)
-                    size_hint_x: None
-                    width: dp(80)
-                Spinner:
-                    id: lang_spinner
-                    text: root.lang_name
-                    values: root.lang_values
-                    font_size: sp(14)
-                    on_text: root.on_language(self.text)
+                    color: root.status_color
+                    halign: 'center'
+                FlatButton:
+                    text: root.lbl_demo
+                    size_hint_y: None
+                    height: max(dp(48), self.size_hint_min_y)
+                    on_release: app.start_demo()
+                FlatButton:
+                    text: root.lbl_help
+                    size_hint_y: None
+                    height: max(dp(44), self.size_hint_min_y)
+                    on_release: root.on_help()
+                BoxLayout:
+                    size_hint_y: None
+                    height: max(dp(44), self.minimum_height)
+                    spacing: dp(8)
+                    Label:
+                        text: root.lbl_lang
+                        color: app.c_sub
+                        font_size: sp(14)
+                        size_hint_x: None
+                        width: dp(80)
+                    Spinner:
+                        id: lang_spinner
+                        text: root.lang_name
+                        values: root.lang_values
+                        font_size: sp(14)
+                        on_text: root.on_language(self.text)
+        HintLabel:
+            id: version_label
+            text: root.version_text
+            halign: 'center'
+            padding: 0, dp(5)
+
 
 <MonitorScreen>:
     name: 'monitor'
@@ -1222,6 +1264,7 @@ ScreenManager:
 # =========================================================
 
 class ConnectionScreen(Screen):
+    version_text = StringProperty(f"v{__version__}")
     subtitle = StringProperty("")
     lbl_ip = StringProperty("")
     lbl_pw = StringProperty("")
@@ -1775,6 +1818,8 @@ class Hua4GMonApp(App):
 
     def _tick(self, _dt: float) -> None:
         """Каждые 0.5 с: признак устаревших данных."""
+        if self.session is not None:
+            self.session.read_lte_rank = self.sm.current == 'info'
         if self.sm.current == 'speed':
             self.refresh_speed()
         if self.link not in ('online', 'reconnecting') or self.state.last is None:
@@ -1789,6 +1834,8 @@ class Hua4GMonApp(App):
                 scr.status_color = hex_to_rgba('#d63031', self.theme_name == 'sun')
             self.refresh_graph(stale=True)
             self.refresh_metric()
+            if self.sm.current == 'info':
+                self.refresh_info_screen()
 
     def _metric_card(self, card: Any, param: str) -> None:
         val = self.state.current(param)
@@ -1848,7 +1895,9 @@ class Hua4GMonApp(App):
         score, summary, color = calculate_overall_health(snap.rsrp, snap.sinr)
         if not snap.registered:
             score, summary, color = 0, snap.network_message, 'gray'
-        health = ('LTE · ' if snap.registered else '') + t(summary).format(pct=score)
+        elif snap.rat == 'nr_nsa' and snap.rsrp is not None and snap.sinr is not None:
+            summary = "Сигнал LTE ({pct}%)"
+        health = t(summary).format(pct=score)
         if self.demo_modem is not None:
             health = t("ДЕМО · азимут {a}").format(
                 a=demo_angle_hint(self.demo_modem)) + " · " + health
@@ -1943,7 +1992,12 @@ class Hua4GMonApp(App):
         if (self.link == 'online' and self.state.last is not None
                 and self.state.last.registered
                 and not self.state.is_stale(time.monotonic(), self.interval)):
-            self.beeper.beep(50)
+            param = self.sm.get_screen('monitor').ids.signal_graph.viewport.param
+            delta = self.state.delta_to_peak(param)
+            if delta is not None and not self.beeper.beep(beep_frequency(param, delta)):
+                self.sound_on = False
+                self.toast(t("Звук недоступен на этом устройстве"))
+                return
         self._schedule_beep()
 
     def _stop_beeps(self) -> None:
@@ -2166,6 +2220,7 @@ class Hua4GMonApp(App):
         if not ids:
             return
         snap = (self.state.last or Snapshot()).display()
+        fresh = self.link == 'online' and not self.state.is_stale(time.monotonic(), self.interval)
         nd = t("Нет данных")
         mhz = t('МГц')
 
@@ -2238,7 +2293,7 @@ class Hua4GMonApp(App):
             row('Модуляция DL / UL', " / ".join(mods) if mods else None),
             row('Режим передачи (TM)' , format_mimo(snap.transmode) if snap.transmode else None),
             row('MIMO', snap.mimo_matrix or None),
-            row('Ранг MIMO LTE', t('Нет подтверждённых данных')),
+            row('Ранг MIMO LTE', snap.lte_rank_label if fresh else t('Нет подтверждённых данных')),
             row('Ранг MIMO NR', format_rank(snap.nr_rank)),
             row('CQI кодовых слов', cqi),
             row('Мощность передатчика', tx),

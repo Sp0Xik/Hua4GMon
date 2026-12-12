@@ -132,6 +132,7 @@ def ensure_online(app):
 
 def test_starts_on_connection_screen(app):
     assert app.sm.current == 'connection'
+    assert app.sm.current_screen.ids.version_label.text == f'v{core.__version__}'
 
 
 def test_invalid_ip_shows_error(app):
@@ -282,11 +283,17 @@ def test_double_back_disconnects(app):
     assert app.link == 'offline' and app.sm.current == 'connection'
 
 
-def test_beeper_survives_reconnect(app):
+def test_beeper_survives_reconnect(app, monkeypatch):
     """Во время переподключения звук молчит, но не выключается навсегда."""
     ensure_online(app)
     beeps = []
-    app.beeper.beep = beeps.append
+
+    def record_beep(frequency):
+        beeps.append(frequency)
+        return True
+
+    monkeypatch.setattr(app.beeper, "beep", record_beep)
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: 0)
     app.sound_on = True
     app.link = 'reconnecting'
     app._beep_tick(0)
@@ -294,7 +301,22 @@ def test_beeper_survives_reconnect(app):
     app.link = 'online'
     app._stop_beeps()
     app._beep_tick(0)
-    assert beeps and app._beep_ev is not None
+    assert beeps == [2500] and app._beep_ev is not None
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: -100)
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps == [2500, 300]
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: None)
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps == [2500, 300]
+    monkeypatch.setattr(app.state, "delta_to_peak", lambda param: -2)
+    app.set_graph_param('rsrp')
+    app._stop_beeps()
+    app._beep_tick(0)
+    assert beeps[-1] == 2360
+    app.set_graph_param('sinr')
+    app._stop_beeps()
     app.sound_on = False
     app._stop_beeps()
 
@@ -542,6 +564,24 @@ def test_metric_captions_fit_small_cards(app, size, language):
             assert label.y >= card.y and label.top <= card.top
     finally:
         core.set_language('ru')
+
+
+def test_android_health_identifies_lte_only_for_mixed_radio(app):
+    from dataclasses import replace
+
+    from core.models import Snapshot
+    snap = Snapshot(registration='registered', connection=901, rat='lte',
+                    rsrp=-100, sinr=5)
+    score, summary, _ = core.calculate_overall_health(snap.rsrp, snap.sinr)
+    ids = app.sm.get_screen('monitor').ids
+    app._render(snap)
+    assert ids.status_lbl.text.endswith(summary.format(pct=score))
+    assert 'LTE' not in ids.status_lbl.text and 'LTE' in ids.tower_lbl.text
+    mixed = replace(snap, rat='nr_nsa', nr_sinr=10)
+    app._render(mixed)
+    assert ids.status_lbl.text.endswith(f'Сигнал LTE ({score}%)')
+    app._render(replace(mixed, rsrp=None))
+    assert ids.status_lbl.text.endswith('Нет данных')
 
 
 def test_network_summary_only_warns_on_problem(app):

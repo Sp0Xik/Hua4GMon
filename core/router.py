@@ -207,6 +207,8 @@ class RouterSession:
         self._connection: Any = None
         self._client: Any = None
         self.survey_enabled = False
+        self.read_lte_rank = False
+        self._ri_retry_at = 0.0
         self._next_survey_read = 0.0
         self._survey_unsupported: set[str] = set()
         self._tick = 0
@@ -255,6 +257,7 @@ class RouterSession:
             self._tick = 0
             self._cache.clear()
             self._unsupported.clear()
+            self._ri_retry_at = 0.0
             self._survey_unsupported.clear()
             self._next_survey_read = 0.0
             self.supported_bands = []
@@ -328,6 +331,30 @@ class RouterSession:
             'dataswitch': client.dial_up.mobile_dataswitch,
         }
 
+    def _read_lte_ri(self) -> Any:
+        """Optional HiLink rank indicator. Never reuse a previous cell's RI."""
+        endpoint = 'device/ri'
+        get = getattr(self._connection, 'get', None)
+        if (endpoint in self._unsupported or not callable(get)
+                or time.monotonic() < self._ri_retry_at):
+            return None
+        previous = self._connection.timeout
+        try:
+            self._connection.timeout = (1.0, 1.0)
+            response = get(endpoint)
+            if isinstance(response, dict) and 'ri' in response:
+                return response['ri']
+            self._ri_retry_at = time.monotonic() + 30
+        except Exception as exc:
+            if is_unsupported_endpoint(exc) or error_code(exc) == 100003:
+                self._unsupported.add(endpoint)
+            else:
+                self._ri_retry_at = time.monotonic() + 30
+            logger.debug("Optional LTE RI unavailable", exc_info=True)
+        finally:
+            self._connection.timeout = previous
+        return None
+
     def fetch(self) -> dict[str, Any]:
         """Свежие сигнал, PLMN и состояние сети; статистика — по POLL_EVERY."""
         with self._lock:
@@ -367,6 +394,8 @@ class RouterSession:
                 sources, errors = self._extra_cell_sources()
                 survey_data['_extra_cells'] = sources
                 survey_data['_extra_cell_errors'] = errors
+            ri = self._read_lte_ri() if self.read_lte_rank and (
+                signal.get('rsrp') or signal.get('sinr')) else None
             after = self._read_network_status(client)
             self._cache['status'] = after
             fields = ('ServiceStatus', 'ConnectionStatus', 'SimStatus', 'CurrentNetworkTypeEx')
@@ -383,6 +412,7 @@ class RouterSession:
             for name in ('plmn', 'status', 'traffic', 'month', 'dataswitch'):
                 merged.update(self._cache.get(name, {}))
             merged.update(survey_data)
+            merged['_lte_ri'] = ri if not uncertain else None
             return merged
 
     def _survey_read_error(self, endpoint: str, exc: Exception) -> str:
@@ -613,6 +643,7 @@ class RouterSession:
                 'dialup_mobile_dataswitch': client.dial_up.mobile_dataswitch,
             }
             if callable(getattr(self._connection, 'get', None)):
+                calls['device_ri'] = lambda: self._connection.get('device/ri')
                 calls['device_nbrcellinfo'] = lambda: self._connection.get('device/nbrcellinfo')
                 calls['device_seccellinfo'] = lambda: self._connection.get('device/seccellinfo')
             for name, fn in calls.items():

@@ -57,6 +57,7 @@ from core import (
     Snapshot,
     __version__,
     advice,
+    beep_frequency,
     build_diagnostics,
     calculate_overall_health,
     configure_library_logging,
@@ -219,12 +220,6 @@ class Beeper:
             freq, ms = self._queue.get()
             with contextlib.suppress(RuntimeError):
                 winsound.Beep(freq, ms)
-
-
-def beep_frequency(param: str, delta: float) -> int:
-    """Чем ближе к пику — тем выше тон (как парктроник)."""
-    per_db = 70 if param.endswith(('rsrp', 'rssi')) else 110
-    return max(300, min(2500, int(2500 - abs(delta) * per_db)))
 
 
 # =========================================================
@@ -558,6 +553,9 @@ class Hua4GMon:
         self.speed_button.configure(text=action, state="normal" if ready or busy else "disabled")
 
     def build_settings_tab(self) -> None:
+        self.version_label = ttk.Label(self.tab_settings, text=f"v{__version__}",
+                                       font="TkSmallCaptionFont", anchor="center")
+        self.version_label.pack(side=tk.BOTTOM, fill=tk.X, pady=(4, 8))
         frame = ttk.LabelFrame(self.tab_settings, text=t("Параметры роутера"), padding=10)
         frame.pack(fill=tk.X, padx=10, pady=10)
 
@@ -1334,6 +1332,8 @@ class Hua4GMon:
         """Каждые 0.5 с: признак устаревших данных."""
         try:
             self.refresh_speed()
+            if self.session is not None:
+                self.session.read_lte_rank = self.notebook.select() == str(self.tab_status)
             if self.link in ('online', 'reconnecting') and self.state.last is not None:
                 stale = self.state.is_stale(time.monotonic(), self._interval_seconds)
                 self._render_staleness(stale)
@@ -1346,6 +1346,7 @@ class Hua4GMon:
             age = self.state.age(time.monotonic()) or 0
             self.health_text_lbl.config(text=t("⚠ Данные устарели — нет ответа {s:.0f} с").format(
                 s=age), fg=ERR_FG)
+            self.stat_labels['lte_rank'].config(text=t('Нет подтверждённых данных'))
             for widgets in self.lbl_vars.values():
                 widgets['val'].config(fg='#aaaaaa')
         self._render_roof(stale)
@@ -1474,7 +1475,7 @@ class Hua4GMon:
         lbl['mod'].config(text=" / ".join(mods) if mods else "-")
         lbl['mimo'].config(text=format_mimo(snap.transmode) if snap.transmode else "-")
         lbl['matrix'].config(text=snap.mimo_matrix or '—')
-        lbl['lte_rank'].config(text=t('Нет подтверждённых данных'))
+        lbl['lte_rank'].config(text=snap.lte_rank_label)
         lbl['nr_rank'].config(text=format_rank(snap.nr_rank))
         cqi = "-"
         if snap.cqi0 is not None:
