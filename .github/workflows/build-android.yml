@@ -45,7 +45,7 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements-dev.txt
       - name: Install system packages for UI tests
-        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libegl1 libmtdev1
+        run: bash .github/install-ubuntu-packages.sh xvfb libgl1 libegl1 libmtdev1
       - run: pip install -r requirements-dev.txt "kivy==2.3.0"
       - run: xvfb-run -a pytest -q
 

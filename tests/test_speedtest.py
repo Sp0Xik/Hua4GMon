@@ -20,6 +20,14 @@ class Response(io.BytesIO):
         return default
 
 
+def test_malformed_probes_do_not_hide_a_working_fallback():
+    config = {"download": {"probes": [
+        None, {"url": 123}, {"url": "https://[bad"},
+        {"url": "https://mos.cdn.yandex.net:bad/dl", "fallbackUrl": DL},
+    ]}, "upload": CONFIG["upload"]}
+    assert speed.probe_pairs(config) == [(DL, UL)]
+
+
 def test_pairs():
     probes = [None, "https://foreign.example/file", "http://mos.cdn.yandex.net/file",
               "https://user@mos.cdn.yandex.net/file", "https://mos.cdn.yandex.net:444/file"]
@@ -82,7 +90,7 @@ def test_measurement(monkeypatch, mode):
         assert any(rate > 0 for _, rate in run.reading.upload_rates)
         assert run.reading.download > 0 and run.reading.upload > 0
         assert all(sum(values) == speed.WORKER_LIMIT * speed.WORKERS for values in sizes.values())
-        assert "mos.cdn.yandex.net" in run.reading.text()
+        assert "mos.cdn.yandex.net" in run.reading.details()
 
 
 def test_cancel_running_socket_and_no_double_start(monkeypatch):

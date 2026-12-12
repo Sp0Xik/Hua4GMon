@@ -69,8 +69,7 @@ runs:
     - name: Install system dependencies
       shell: bash
       run: |
-        sudo apt-get update
-        sudo apt-get install -y \
+        bash .github/install-ubuntu-packages.sh \
           git zip unzip autoconf automake autopoint gettext libtool libltdl-dev \
           pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
           libtinfo6 cmake libffi-dev libssl-dev build-essential ccache

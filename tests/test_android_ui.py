@@ -450,9 +450,9 @@ def test_equal_metric_grid_and_centered_actions(app):
     app.go('tools')
     assert pump(lambda: not app.sm.transition.is_active)
     from kivy.factory import Factory
-    for name in ('connection', 'tools'):
+    for name in ('connection', 'tools', 'speed'):
         actions = [w for w in app.sm.get_screen(name).walk()
-                   if isinstance(w, Factory.ActionButton)]
+                   if isinstance(w, Factory.HuaActionButton)]
         assert actions
         for button in actions:
             assert button.center_x == pytest.approx(button.parent.center_x)
