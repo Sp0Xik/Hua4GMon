@@ -145,7 +145,7 @@ from core.whitelist import (
 
 # Единственный источник версии: UI, buildozer (version.regex), CI и
 # VERSIONINFO берут её отсюда.
-__version__ = "1.4.5"
+__version__ = "1.4.6"
 
 __all__ = [
     "__version__",
