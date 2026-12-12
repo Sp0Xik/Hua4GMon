@@ -349,7 +349,7 @@ class Hua4GMon:
         self.beeper = Beeper() if HAS_WINSOUND else None
 
         self.survey = Survey()
-        self.state = SignalState(track_trend=False, trend_param='sinr')
+        self.state = SignalState()
         self.session: RouterSession | None = None
         self.worker: SessionWorker | None = None
         self.speed_test = SpeedTest()
@@ -693,7 +693,7 @@ class Hua4GMon:
                                         height=self.px(170))
         self.signal_graph.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
         self.signal_graph.set_param(self.graph_param.get())
-        self.state.set_trend_param(self.graph_param.get())
+        self.state.graph_param = self.graph_param.get()
 
     # ---------- вкладка «Сеть» ----------
 
@@ -1038,7 +1038,7 @@ class Hua4GMon:
         self.graph_cb.config(values=self._graph_params)
         if self.graph_param.get() not in LTE_PARAMS:
             self.graph_param.set('sinr')
-        self.state.set_trend_param(self.graph_param.get())
+        self.state.graph_param = self.graph_param.get()
         self.signal_graph.set_param(self.graph_param.get())
         for var in self.band_vars.values():
             var.set(False)
@@ -1498,14 +1498,14 @@ class Hua4GMon:
     def _beep(self) -> None:
         if self.beeper is None or not self.sound_var.get():
             return
-        param = self.state.trend_param
+        param = self.state.graph_param
         delta = self.state.delta_to_peak(param)
         if delta is not None:
             self.beeper.beep(beep_frequency(param, delta), 80)
 
     def _on_graph_param(self, _event: Any = None) -> None:
         param = self.graph_param.get()
-        self.state.set_trend_param(param)
+        self.state.graph_param = param
         self.signal_graph.set_param(param)
         self._refresh_graph(self.link == 'offline' or self.state.is_stale(time.monotonic(), self._interval_seconds))
 
@@ -1675,7 +1675,8 @@ class Hua4GMon:
             return
         self._net_action(session.reattach, lambda ok: self.net_msg.config(
             text=t("Связь переподключена.") if ok else
-            t("Не удалось включить мобильные данные — включите их в веб-интерфейсе роутера."),
+            t("Мобильные данные включены. Переподключение не подтверждено.") if ok is None else
+            t("Включение мобильных данных не подтверждено. Проверьте их в веб-интерфейсе роутера."),
             fg=OK_FG if ok else ERR_FG), t("Переподключаю связь…"))
 
     def reboot_router(self) -> None:
@@ -1702,6 +1703,9 @@ class Hua4GMon:
         session = self.session
         if session is None or self.link != 'online':
             self.net_msg.config(text=t("Сначала подключитесь к роутеру."), fg=ERR_FG)
+            return
+        if not messagebox.askyesno(t("Подтверждение"), t(
+                "В отчёте могут остаться оператор и Cell ID. По ним можно определить примерный район. Продолжить?"), default="no"):
             return
         path = filedialog.asksaveasfilename(
             defaultextension=".json", filetypes=[("JSON", "*.json")],
@@ -1858,7 +1862,7 @@ class Hua4GMon:
     def _render_roof(self, stale: bool) -> None:
         if self.roof_win is None or not self.roof_win.winfo_exists():
             return
-        primary = self.state.trend_param
+        primary = self.state.graph_param
         secondary = 'rsrp' if primary != 'rsrp' else 'sinr'
         for lbl, param in ((self.r_primary, primary), (self.r_secondary, secondary)):
             text, col = self._roof_line(param)

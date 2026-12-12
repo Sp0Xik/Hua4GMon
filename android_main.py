@@ -1441,7 +1441,7 @@ class Hua4GMonApp(App):
         self.title = f"{APP_NAME} v{__version__}"
         # Журнал сессии нужен только для экспорта CSV, которого на Android нет.
         self.survey = Survey()
-        self.state = SignalState(track_trend=False, trend_param='sinr', log_max=GRAPH_HISTORY)
+        self.state = SignalState(log_max=GRAPH_HISTORY)
         self.session: RouterSession | None = None
         self.worker: SessionWorker | None = None
         self.speed_test = SpeedTest()
@@ -1633,9 +1633,9 @@ class Hua4GMonApp(App):
         self._wl_running = False
         monitor = self.sm.get_screen('monitor')
         monitor.graph_values = list(LTE_PARAMS)
-        if self.state.trend_param not in LTE_PARAMS:
+        if self.state.graph_param not in LTE_PARAMS:
             monitor.ids.graph_param.text = 'sinr'
-            self.state.set_trend_param('sinr')
+            self.state.graph_param = 'sinr'
         monitor.ids.signal_graph.auto()
         self._render(Snapshot())
         self._show_last_event()
@@ -1833,7 +1833,7 @@ class Hua4GMonApp(App):
 
     def _layout_params(self) -> list[str]:
         """Крупно — выбранная метрика, рядом RSRP (или SINR), мелко — остальные."""
-        primary = self.state.trend_param
+        primary = self.state.graph_param
         secondary = 'rsrp' if primary not in ('rsrp', 'nr_rsrp') else 'sinr'
         rest = [p for p in LTE_PARAMS if p not in (primary, secondary)][:2]
         return [primary, secondary, *rest]
@@ -1893,14 +1893,14 @@ class Hua4GMonApp(App):
         return " · ".join(parts) if parts else "—"
 
     def set_graph_param(self, param: str) -> None:
-        self.state.set_trend_param(param)
+        self.state.graph_param = param
         if self.state.last is not None:
             self._render(self.state.last)
         else:
             self.refresh_graph()
 
     def refresh_graph(self, stale: bool = False) -> None:
-        param = self.state.trend_param
+        param = self.state.graph_param
         values = list(self.state.history.get(param, []))
         peak = self.state.peaks.get(param)
         graph = self.sm.get_screen('monitor').ids.get('signal_graph')
@@ -1931,7 +1931,7 @@ class Hua4GMonApp(App):
 
     def _schedule_beep(self) -> None:
         self._stop_beeps()
-        delta = self.state.delta_to_peak(self.state.trend_param)
+        delta = self.state.delta_to_peak(self.state.graph_param)
         self._beep_ev = Clock.schedule_once(self._beep_tick, beep_interval(delta))
 
     def _beep_tick(self, _dt: float) -> None:
@@ -2466,12 +2466,13 @@ class Hua4GMonApp(App):
             self._net_msg(t("Сначала подключитесь к роутеру."), '#d63031')
             return
 
-        def done(ok: bool) -> None:
+        def done(ok: bool | None) -> None:
             if ok:
                 self._net_msg(t("Связь переподключена."), '#00b894')
+            elif ok is None:
+                self._net_msg(t("Мобильные данные включены. Переподключение не подтверждено."), '#e1a025')
             else:
-                self._net_msg(t("Не удалось включить мобильные данные — включите их в "
-                                "веб-интерфейсе роутера."), '#d63031')
+                self._net_msg(t("Включение мобильных данных не подтверждено. Проверьте их в веб-интерфейсе роутера."), '#d63031')
         self.confirm(t("Подтверждение"), t(
             "Переподключить мобильную связь?\n\nМобильные данные будут выключены и включены. Интернет временно пропадёт (обычно на 5–10 секунд). Смена соты и улучшение сигнала не гарантируются."), t("Переподключить"),
             lambda: self._net_action(session.reattach, done, t("Переподключаю связь…")))
@@ -2514,7 +2515,13 @@ class Hua4GMonApp(App):
             Clipboard.copy(text)
             self._net_msg(t("Диагностика скопирована в буфер обмена. Личные номера "
                             "замаскированы."), '#00b894')
-        self._net_action(work, done, t("Собираю диагностику…"))
+        def collect() -> None:
+            if self.session is session:
+                self._net_action(work, done, t("Собираю диагностику…"))
+
+        self.confirm(t("Подтверждение"), t(
+            "В отчёте могут остаться оператор и Cell ID. По ним можно определить примерный район. Продолжить?"),
+            t("Копировать"), collect)
 
     def whitelist_check(self) -> None:
         if self._wl_running:

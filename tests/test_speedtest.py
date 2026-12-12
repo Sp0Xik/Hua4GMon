@@ -61,7 +61,7 @@ def test_measurement(monkeypatch, mode):
             assert url == UL
             if mode == "failure":
                 raise OSError
-            sizes["upload"].append(len(body))
+            sizes["upload"].append(len(b"".join(body)))
             yield Response(b"OK")
 
     monkeypatch.setattr(run, "_request", request)
@@ -79,6 +79,7 @@ def test_measurement(monkeypatch, mode):
             assert run.reading.latency == 12 and run.reading.jitter == 2.75
         assert run.reading.received == run.reading.sent == speed.WORKER_LIMIT * speed.WORKERS
         assert run.reading.download_rates and run.reading.upload_rates
+        assert any(rate > 0 for _, rate in run.reading.upload_rates)
         assert run.reading.download > 0 and run.reading.upload > 0
         assert all(sum(values) == speed.WORKER_LIMIT * speed.WORKERS for values in sizes.values())
         assert "mos.cdn.yandex.net" in run.reading.text()
@@ -149,3 +150,37 @@ def test_interval_rates_include_stalls_and_merge_short_tail():
     assert rates.sample(1.6, 800_000)[-1][1] == pytest.approx(4.0)
     assert len(rates.samples) == 3
     assert len(first) == 1
+
+
+def test_upload_counts_each_sent_chunk_and_stops_early():
+    sent = []
+    stop = threading.Event()
+    body = speed._Upload(bytes(65536), sent.append, stop)
+    chunks = iter(body)
+    first = next(chunks)
+    assert not sent
+    second = next(chunks)
+    assert sent == [len(first)]
+    stop.set()
+    with pytest.raises(InterruptedError):
+        next(chunks)
+    assert sum(sent) == len(first) + len(second) < len(body)
+
+
+def test_upload_uses_fixed_length_and_reports_before_response():
+    run = speed.SpeedTest()
+    conn = speed.http.client.HTTPConnection("example.invalid")
+    conn.sock = MagicMock()
+    sent = []
+    body = speed._Upload(bytes(65537), sent.append, run.stop)
+
+    def response():
+        assert sum(sent) == len(body) and len(sent) == 5
+        return contextlib.nullcontext(MagicMock(status=200))
+
+    conn.getresponse = MagicMock(side_effect=response)
+    with run._request(conn, UL, None, None, body=body):
+        pass
+    headers = conn.sock.sendall.call_args_list[0].args[0]
+    assert b"Content-Length: 65537" in headers
+    assert b"chunked" not in headers

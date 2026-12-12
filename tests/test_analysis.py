@@ -1,5 +1,6 @@
 """Тесты RF-аналитики, состояния сессии, Band Lock и классификации ошибок."""
 import datetime
+import math
 
 import pytest
 
@@ -110,62 +111,6 @@ def test_health_is_monotonic_and_responsive():
 
 
 # =========================================================
-# TrendTracker
-# =========================================================
-
-def test_trend_collecting_then_up():
-    tr = core.TrendTracker(lookback=3)
-    states = [tr.push(v) for v in (-100, -99, -98, -96, -94, -92)]
-    assert states[0] == core.TREND_COLLECTING
-    assert states[-1] == core.TREND_UP
-    assert tr.delta is not None and tr.delta > 0
-
-
-def test_trend_down():
-    tr = core.TrendTracker(lookback=3)
-    for v in (-80, -81, -83, -85, -87, -90):
-        state = tr.push(v)
-    assert state == core.TREND_DOWN
-
-
-def test_trend_ignores_noise():
-    """Шум ±1 дБ не должен давать ↑/↓."""
-    tr = core.TrendTracker(lookback=3)
-    seen = {tr.push(v) for v in (-90, -91, -90, -89, -90, -91, -90, -89, -90, -91)}
-    assert core.TREND_UP not in seen and core.TREND_DOWN not in seen
-
-
-def test_trend_hysteresis_holds_state():
-    tr = core.TrendTracker(lookback=3, enter=1.0, exit_=0.5)
-    for v in (-100, -98, -96, -94, -92):
-        tr.push(v)
-    assert tr.state == core.TREND_UP
-    tr.push(-92.2)          # Δ уменьшился, но выше порога выхода — держим ↑
-    assert tr.state == core.TREND_UP
-
-
-def test_trend_reverses_direction():
-    tr = core.TrendTracker(lookback=3)
-    for v in (-100, -97, -94, -91, -88):
-        tr.push(v)
-    assert tr.state == core.TREND_UP
-    for v in (-92, -97, -102, -107, -112):
-        tr.push(v)
-    assert tr.state == core.TREND_DOWN
-    for v in (-105, -98, -91, -84, -77):
-        tr.push(v)
-    assert tr.state == core.TREND_UP
-
-
-def test_trend_reset():
-    tr = core.TrendTracker()
-    for v in (-100, -95, -90, -85, -80):
-        tr.push(v)
-    tr.reset()
-    assert tr.state == core.TREND_COLLECTING and tr.delta is None
-
-
-# =========================================================
 # SignalState
 # =========================================================
 
@@ -222,27 +167,24 @@ def test_state_jitter_restarts_after_cell_change():
     assert st.jitter() == 2
 
 
-def test_state_trend_resets_when_metric_disappears():
-    st = core.SignalState(trend_param='nr_sinr')
+def test_state_missing_nr_leaves_gap():
+    st = core.SignalState(graph_param='nr_sinr')
     for i, v in enumerate((0, 2, 4, 6, 8)):
         st.ingest(snap(nr_sinr=v), float(i), WALL)
-    assert st.trend == core.TREND_UP
     st.ingest(snap(), 10.0, WALL)                      # NR-ветка пропала
-    assert st.trend == core.TREND_COLLECTING
+    assert math.isnan(st.history["nr_sinr"][-1])
 
 
-def test_state_cell_change_event_resets_trend():
+def test_state_cell_change_event():
     st = core.SignalState()
     for i, v in enumerate((-12, -10, -8, -6, -4)):
         st.ingest(snap(sinr=v), float(i), WALL)
-    assert st.trend == core.TREND_UP
     change = st.ingest(snap(sinr=5, pci=112, earfcn=6300), 10.0, WALL)
     assert change is not None
     assert change.old == core.CellKey(1300, 287)
     assert change.new == core.CellKey(6300, 112)
     assert "PCI 112" in change.new_label
     assert change.at == "12:00:00"
-    assert st.trend == core.TREND_COLLECTING
     assert list(st.events) == [change]
 
 
@@ -316,27 +258,26 @@ def test_state_staleness():
     assert st.age(12.5) == 2.5
 
 
-def test_state_trend_param_switch_resets():
-    st = core.SignalState(trend_param='sinr')
+def test_state_graph_param_switch_keeps_history():
+    st = core.SignalState(graph_param='sinr')
     for i, v in enumerate((-12, -10, -8, -6, -4)):
         st.ingest(snap(sinr=v), float(i), WALL)
-    st.set_trend_param('rsrp')
-    assert st.trend == core.TREND_COLLECTING
-    assert st.trend_param == 'rsrp'
+    st.graph_param = 'rsrp'
+    assert list(st.history['sinr']) == [-12, -10, -8, -6, -4]
+    assert st.graph_param == 'rsrp'
 
 
 def test_state_reset():
-    st = core.SignalState(history=7, log_max=5, trend_param='rsrp')
+    st = core.SignalState(history=7, log_max=5, graph_param='rsrp')
     for i in range(4):
         st.ingest(snap(), float(i), WALL)
     st.reset()
     assert st.last is None and st.last_ok is None and not st.log
     assert not st.cells and not st.observed_bands and not st.events
     assert all(v is None for v in st.peaks.values())
-    assert st.trend == core.TREND_COLLECTING
     # Размеры буферов и выбранная метрика — как при создании.
     assert st.history['rsrp'].maxlen == 7 and st.log.maxlen == 5
-    assert st.trend_param == 'rsrp'
+    assert st.graph_param == 'rsrp'
 
 
 # =========================================================

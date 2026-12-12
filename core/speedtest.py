@@ -29,6 +29,27 @@ SAMPLE_SECONDS = 0.4
 Series = tuple[tuple[float, float], ...]
 
 
+class _Upload:
+    """Fixed-length POST body. Count chunks only after HTTPConnection sends them."""
+
+    def __init__(self, data, progress, stop):
+        self.data = memoryview(data)
+        self.progress = progress
+        self.stop = stop
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        block = 16 * 1024
+        for offset in range(0, len(self), block):
+            if self.stop.is_set():
+                raise InterruptedError
+            chunk = self.data[offset:offset + block]
+            yield chunk
+            self.progress(len(chunk))
+
+
 class _Rates:
     """Interval throughput from the combined byte counter of both workers."""
 
@@ -242,6 +263,7 @@ class SpeedTest:
             if limit is not None:
                 headers["Range"] = f"bytes=0-{limit - 1}"
             if body is not None:
+                headers["Content-Length"] = str(len(body))
                 headers["Content-Type"] = "application/octet-stream"
             target = parts.path + ("?" + parts.query if parts.query else "")
             method = "POST" if body is not None else "GET"
@@ -264,6 +286,13 @@ class SpeedTest:
         total = 0
         field = "upload" if upload else "download"
 
+        submitted = 0
+
+        def progress(size):
+            nonlocal submitted
+            with self._lock:
+                submitted += size
+
         def record(size):
             nonlocal total
             with self._lock:
@@ -281,7 +310,8 @@ class SpeedTest:
                        and time.monotonic() - started < PHASE_SECONDS):
                     count = min(size, WORKER_LIMIT - sent)
                     if upload:
-                        with self._request(conn, url, connect, tls, body=payload[:count]) as response:
+                        body = _Upload(payload[:count], progress, self.stop)
+                        with self._request(conn, url, connect, tls, body=body) as response:
                             response.read(128)
                         record(count)
                         sent += count
@@ -310,7 +340,7 @@ class SpeedTest:
                 _, pending = wait(pending, timeout=SAMPLE_SECONDS)
                 with self._lock:
                     elapsed = max(time.monotonic() - started, 0.001)
-                    samples = rates.sample(elapsed, total)
+                    samples = rates.sample(elapsed, submitted if upload else total)
                     self.reading = replace(self.reading, **{field + "_rates": samples})
             for future in futures:
                 future.result()

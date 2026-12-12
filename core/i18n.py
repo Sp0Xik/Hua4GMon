@@ -316,10 +316,13 @@ EN: dict[str, str] = {
         "TX power",
     "Найден роутер {model} на {ip}":
         "Found router {model} at {ip}",
-    ("Не удалось включить мобильные данные — включите их в веб-интерфейсе "
-     "роутера."):
-        ("Could not turn mobile data back on — enable it in the router's web "
-         "interface."),
+    "В отчёте могут остаться оператор и Cell ID. По ним можно определить примерный район. Продолжить?":
+        "The report may contain the operator and Cell ID, which can reveal the approximate area. Continue?",
+    "Копировать": "Copy",
+    "Мобильные данные включены. Переподключение не подтверждено.":
+        "Mobile data is on. Reconnection could not be confirmed.",
+    "Включение мобильных данных не подтверждено. Проверьте их в веб-интерфейсе роутера.":
+        "Could not confirm mobile data is on. Check it in the router web interface.",
     ("Неверный IP-адрес: {ip}\n"
      "Пример: 192.168.8.1"):
         ("Invalid IP address: {ip}\n"

@@ -242,7 +242,11 @@ def test_diagnostics_to_clipboard(app, monkeypatch):
     copied = {}
     from kivy.core import clipboard
     monkeypatch.setattr(clipboard.Clipboard, "copy", lambda text: copied.setdefault('t', text))
+    prompt = []
+    monkeypatch.setattr(app, "confirm", lambda *args: prompt.append(args))
     app.copy_diagnostics()
+    assert "Cell ID" in prompt[0][1] and not copied and not app._busy
+    prompt[0][-1]()
     assert pump(lambda: not app._busy and 't' in copied)
     assert '"app_version"' in copied['t'] and "860000000000001" not in copied['t']
 
@@ -560,7 +564,7 @@ def test_lte_nr_graphs_main_and_fullscreen(app):
     pump(lambda: False, 0.15)
     try:
         app.state.reset()
-        app.state.trend_param = 'sinr'
+        app.state.graph_param = 'sinr'
         for now in range(3):
             app.state.ingest(core.Snapshot(registration='registered', sinr=5 + now,
                                            nr_sinr=20 + now), float(now))
