@@ -664,7 +664,7 @@ KV = """
     valign: 'middle'
     size_hint_min_y: self.texture_size[1] + dp(8)
 
-<ActionButton@Button>:
+<HuaActionButton@Button>:
     size_hint_x: 0.9
     pos_hint: {'center_x': 0.5}
     halign: 'center'
@@ -855,7 +855,7 @@ ScreenManager:
                     AutoLabel:
                         id: speed_hint
                         halign: 'center'
-            ActionButton:
+            HuaActionButton:
                 id: speed_action
                 on_release: app.toggle_speed()
 
@@ -953,7 +953,7 @@ ScreenManager:
                     size_hint_y: None
                     height: dp(50)
                     on_text_validate: root.on_connect()
-                ActionButton:
+                HuaActionButton:
                     text: root.lbl_connect
                     on_release: root.on_connect()
                 AutoLabel:
@@ -1194,7 +1194,7 @@ ScreenManager:
                         size_hint_y: None
                         height: max(dp(48), self.size_hint_min_y)
                         on_release: app.mark_current_bands()
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_apply_bands
                         on_release: app.apply_bands()
                     BoxLayout:
@@ -1217,7 +1217,7 @@ ScreenManager:
                         font_size: sp(16)
                         size_hint_y: None
                         height: dp(48)
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_apply_antenna
                         on_release: app.apply_antenna(antenna_spinner.text)
                 SectionCard:
@@ -1245,7 +1245,7 @@ ScreenManager:
                         text: root.lbl_whitelist
                     HintLabel:
                         text: root.hint_whitelist
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_wl_check
                         on_release: app.whitelist_check()
                     AutoLabel:
