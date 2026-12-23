@@ -39,10 +39,10 @@ runs:
                -e 's/^android.ndk = .*/android.ndk = 28c/' \
                -e 's/^android.api = .*/android.api = 35/' build-android/buildozer.spec
 
-    # p4a v2024.01.21 собирает Python 3.11 — хост-Python той же версии.
+    # Версия Python для Buildozer на runner не меняет версию Python внутри APK.
     - uses: actions/setup-python@v7
       with:
-        python-version: ${{ inputs.next-toolchain == 'true' && '3.14' || '3.11' }}
+        python-version: '3.11'
 
     # Версии Android-пакетов — из requirements.txt (единственный источник,
     # его обновляет Dependabot). Уведомления о лицензиях — из метаданных тех
@@ -74,16 +74,12 @@ runs:
           pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev \
           libtinfo6 cmake libffi-dev libssl-dev build-essential ccache
 
-    # Cython 0.29.36 — требование рецептов p4a v2024.01.21 (Kivy 2.3.0, pyjnius).
+    # Buildozer 1.6.0 требует Cython < 3.0. Обе сборки используют 0.29.36.
     - name: Install buildozer + cython
       shell: bash
-      env:
-        NEXT_TOOLCHAIN: ${{ inputs.next-toolchain }}
       run: |
         python -m pip install --upgrade pip
-        cython="cython==0.29.36"
-        if [[ "$NEXT_TOOLCHAIN" == "true" ]]; then cython="cython>=3.1,<3.2"; fi
-        pip install "buildozer==${{ inputs.buildozer-version }}" "$cython"
+        pip install "buildozer==${{ inputs.buildozer-version }}" "cython==0.29.36"
 
     # Кэш — только SDK/NDK (несколько ГБ скачивания). Рецепты p4a (Python,
     # OpenSSL, SDL2, Kivy) компилируются заново в каждой сборке.
@@ -104,4 +100,14 @@ runs:
         # сборка помечалась бы как упавшая. Без pipefail статус шага —
         # статус buildozer (ошибка сборки по-прежнему роняет шаг).
         set +o pipefail
-        yes | buildozer -v android ${{ inputs.mode }}
+        # Verbose-лог компиляции превышает лимит GitHub и скрывает причину сбоя.
+        log=$(mktemp "$RUNNER_TEMP/buildozer.XXXXXX")
+        trap 'rm -f -- "$log"' EXIT
+        status=0
+        yes | buildozer -v android ${{ inputs.mode }} >"$log" 2>&1 || status=$?
+        if (( status != 0 )); then
+          tail -c 524288 "$log"
+        else
+          tail -n 15 "$log"
+        fi
+        exit "$status"
