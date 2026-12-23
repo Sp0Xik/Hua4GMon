@@ -184,3 +184,19 @@ def test_survey_5g_and_missing_metrics():
     assert survey.ranked()[0].snap.has_nr
     assert 'NR_RSRP' in survey.report()
     assert 'nr_rsrp_median' in survey.csv_text()
+
+
+def test_survey_accepts_identified_levels_without_channel_and_keeps_radio_ids_separate():
+    survey = Survey()
+    survey.start()
+    survey.accept_cells([{'cell_id': '161490247', 'rsrp': '-90', 'pci': '114'},
+                         {'nci': '400000001', 'nrrsrp': '-95', 'nrpci': '0'},
+                         {'pci': '1', 'sinr': '10'}, {'cell_id': '161490248'}])
+    survey.accept_cells({}, 'empty')
+    assert len(survey.rows) == 2 and not survey.messages
+    assert not any(row.snap.registered for row in survey.ranked())
+    report = survey.report()
+    assert 'Cell ID: 161490247 · PCI: 114' in report
+    assert 'NCI: 400000001 · NR PCI: 0' in report
+    survey.accept_cells([{'Earfcn': '1276'}, {'nr_arfcn': '639999'}])
+    assert len(survey.rows) == 4

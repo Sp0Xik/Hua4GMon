@@ -69,6 +69,7 @@ def shared_app():
         mp.setattr(main.messagebox, "showwarning", lambda *a, **k: None)
         core.set_language("ru")
         a = main.Hua4GMon(_create_root())
+        assert a.graph_param.get() == a.signal_graph.param == a.state.graph_param == 'rsrp'
         yield a
         a.on_closing()
         core.set_language("ru")
@@ -85,7 +86,7 @@ def app(shared_app):
         a.rebuild_ui()
     a.reconnect_var.set(True)
     a.update_interval.set('0.5')
-    a.graph_param.set('sinr')
+    a.graph_param.set('rsrp')
     a._on_graph_param()
     a.root.update()
     yield a
@@ -116,7 +117,10 @@ def test_demo_monitoring(app):
     assert "PCI" in app.tower_line.cget('text')
     assert app.health_progress.cget('value') > 0
     assert app.lbl_vars['rsrp']['val'].cget('text') != "-"
-    assert app.signal_graph.param == "sinr"
+    assert app.signal_graph.param == "rsrp"
+    app.graph_param.set('sinr')
+    app._on_graph_param()
+    assert app.state.graph_param == app.signal_graph.param == "sinr"
     assert not hasattr(app, "dir_frame")
     assert "Cell ID" in app.tower_line.cget("text")
     app.graph_param.set('rsrp')
@@ -204,7 +208,7 @@ def test_roof_mode(app):
     online(app)
     app.toggle_roof_mode()
     assert app.roof_win is not None
-    assert pump(app, lambda: "SINR" in app.r_primary.cget('text'))
+    assert pump(app, lambda: "RSRP" in app.r_primary.cget('text'))
     app.toggle_roof_mode()
     assert app.roof_win is None
 

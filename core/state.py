@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from core.constants import (
     BEST_CELLS_SHOWN,
     CELL_EVENTS_MAX,
+    DEFAULT_GRAPH_PARAM,
     GRAPH_HISTORY,
     JITTER_WINDOW,
     SESSION_LOG_MAX,
@@ -103,7 +104,7 @@ class SignalState:
 
     def __init__(self, history: int = GRAPH_HISTORY,
                  log_max: int = SESSION_LOG_MAX,
-                 graph_param: str = 'sinr') -> None:
+                 graph_param: str = DEFAULT_GRAPH_PARAM) -> None:
         self._history_len = history
         self._log_max = log_max
         self.graph_param = graph_param

@@ -148,7 +148,8 @@ def test_monitor_shows_live_data(app):
     ids = app.sm.get_screen('monitor').ids
     assert app.sm.current == 'monitor'
     assert "PCI" in ids.tower_lbl.text
-    assert ids.primary_box.m_name == "SINR" and ids.primary_box.m_value != "-"
+    assert ids.primary_box.m_name == "RSRP" and ids.primary_box.m_value != "-"
+    assert ids.graph_param.text == ids.signal_graph.viewport.param == app.state.graph_param == 'rsrp'
     assert ids.primary_box.m_peak.startswith("Пик:")
     assert "ДЕМО" in ids.status_lbl.text
 
@@ -156,7 +157,9 @@ def test_monitor_shows_live_data(app):
 def test_graph_param_reorders_cards(app):
     ensure_online(app)
     ids = app.sm.get_screen('monitor').ids
-    app.set_graph_param('rsrp')
+    ids.graph_param.text = 'sinr'
+    assert app.state.graph_param == ids.signal_graph.viewport.param == 'sinr'
+    ids.graph_param.text = 'rsrp'
     assert [ids.primary_box.m_name, ids.secondary_box.m_name] == ["RSRP", "SINR"]
     app.set_graph_param('sinr')
     assert ids.primary_box.m_name == "SINR"
@@ -450,9 +453,9 @@ def test_equal_metric_grid_and_centered_actions(app):
     app.go('tools')
     assert pump(lambda: not app.sm.transition.is_active)
     from kivy.factory import Factory
-    for name in ('connection', 'tools'):
+    for name in ('connection', 'tools', 'speed'):
         actions = [w for w in app.sm.get_screen(name).walk()
-                   if isinstance(w, Factory.ActionButton)]
+                   if isinstance(w, Factory.HuaActionButton)]
         assert actions
         for button in actions:
             assert button.center_x == pytest.approx(button.parent.center_x)

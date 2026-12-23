@@ -105,20 +105,21 @@ class Survey:
             self.messages.append(t('Список операторов не получен. Накопление сигнала доступно.'))
 
     def accept_cells(self, data: Any, source: str = 'net/cell-info') -> None:
-        count = 0
         for item in records(data):
             # Only explicit fields matching device/signal semantics are accepted.
             # Unknown vendor structures remain available in diagnostics.
-            if not any(k in item for k in ('rsrp', 'nrrsrp', 'earfcn', 'nrearfcn')):
-                continue
             snap = build_snapshot({**item, '_network_uncertain': True})
-            if snap.earfcn is not None or snap.nr_arfcn is not None:
+            lte = snap.cell_id is not None and any(
+                v is not None for v in (snap.rsrp, snap.rsrq, snap.sinr, snap.rssi))
+            nr = snap.nci is not None and any(
+                v is not None for v in (snap.nr_rsrp, snap.nr_rsrq, snap.nr_sinr))
+            if snap.earfcn is not None or snap.nr_arfcn is not None or lte or nr:
                 self.observe(snap, source)
-                count += 1
+        found = any(row.source != 'device/signal' for row in self.rows.values())
         message = t('Дополнительные соты с распознаваемыми параметрами не получены.')
-        if not count and message not in self.messages:
+        if not found and message not in self.messages:
             self.messages.append(message)
-        elif count and message in self.messages:
+        elif found and message in self.messages:
             self.messages.remove(message)
 
     def ranked(self) -> list[Observation]:
@@ -138,9 +139,14 @@ class Survey:
             lines.append(t('Достигнут предел 1000 наблюдений. Остановите сбор и сохраните результат.'))
         for index, row in enumerate(self.ranked(), 1):
             s = row.snap
+            ids = []
+            if s.cell_id is not None or s.pci is not None or s.earfcn is not None:
+                ids.append(f'Cell ID: {value(s.cell_id)} · PCI: {value(s.pci)}')
+            if s.nci is not None or s.nr_pci is not None or s.nr_arfcn is not None:
+                ids.append(f'NCI: {value(s.nci)} · NR PCI: {value(s.nr_pci)}')
             lines.extend(['', f'{index}. {s.operator or s.plmn or t("Оператор неизвестен")} ({s.plmn or "—"})',
                           t(s.network_message),
-                          f'Cell ID: {value(s.cell_id or s.nci)} · PCI: {value(s.pci if s.pci is not None else s.nr_pci)}',
+                          *ids,
                           f'{s.band_label} · EARFCN: {value(s.earfcn)} · NR-ARFCN: {value(s.nr_arfcn)}',
                           f'DL MHz: {value(s.freq_mhz)} · TAC: {value(s.tac)} · BW: {value(s.dl_bandwidth or s.nr_bandwidth)}',
                           t('Источник: {source}; измерений: {n}; {first} — {last}').format(

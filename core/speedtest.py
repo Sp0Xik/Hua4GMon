@@ -96,14 +96,20 @@ def probe_pairs(config):
     def candidates(direction):
         result = {}
         for item in config[direction]["probes"]:
-            if item.get("timeout"):
+            if not isinstance(item, dict) or item.get("timeout"):
                 continue
             for key in ("url", "fallbackUrl"):
                 url = item.get(key, "")
-                parts = urlsplit(url)
+                if not isinstance(url, str):
+                    continue
+                try:
+                    parts = urlsplit(url)
+                    port = parts.port
+                except ValueError:
+                    continue
                 host = parts.hostname or ""
                 if (parts.scheme == "https" and host.endswith((".yandex.net", ".yandex.ru"))
-                        and parts.username is None and parts.port in (None, 443)):
+                        and parts.username is None and port in (None, 443)):
                     result.setdefault(host, url)
         return result
 
@@ -151,15 +157,6 @@ class Reading:
             return ""
         return (self.host + "\n" + t("Трафик") + f"  ↓ {self.received / 2**20:.1f}"
                 + f"   ↑ {self.sent / 2**20:.1f} " + t("МиБ"))
-
-    def text(self) -> str:
-        lines = [t(self.status)] if self.status else []
-        for arrow, value in (("↓", self.download), ("↑", self.upload)):
-            if value is not None:
-                lines.append(f"{arrow} {value:.1f} " + t("Мбит/с"))
-        if self.host:
-            lines.append(self.host)
-        return "\n".join(lines)
 
 
 class SpeedTest:

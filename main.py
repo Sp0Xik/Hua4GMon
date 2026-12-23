@@ -89,6 +89,7 @@ from core import (
     uplink_status,
     write_session_csv,
 )
+from core.constants import DEFAULT_GRAPH_PARAM
 from core.graph import GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
 from core.speedtest import SpeedTest
@@ -101,7 +102,7 @@ except ImportError:
 
 
 APP_NAME = "Hua4GMon"
-LTE_PARAMS = ('sinr', 'rsrp', 'rsrq', 'rssi')
+LTE_PARAMS = (DEFAULT_GRAPH_PARAM, 'sinr', 'rsrq', 'rssi')
 NR_PARAMS = ('nr_sinr', 'nr_rsrp', 'nr_rsrq')
 PARAM_TITLES = {'rsrp': 'RSRP', 'rssi': 'RSSI', 'sinr': 'SINR', 'rsrq': 'RSRQ',
                 'nr_rsrp': 'NR RSRP', 'nr_sinr': 'NR SINR', 'nr_rsrq': 'NR RSRQ'}
@@ -235,7 +236,7 @@ class CanvasGraph(tk.Canvas):
         self.s = scale
         self.history = history
         self.viewport = GraphViewport()
-        self.param = 'sinr'
+        self.param = DEFAULT_GRAPH_PARAM
         self.values: list[float] = []
         self.peak: float | None = None
         self.stale = False
@@ -362,7 +363,7 @@ class Hua4GMon:
 
         self.default_ip = default_ip
         self.default_password = default_password
-        self._saved: dict[str, Any] = {'ontop': False, 'sound': False, 'graph': 'sinr'}
+        self._saved: dict[str, Any] = {'ontop': False, 'sound': False, 'graph': DEFAULT_GRAPH_PARAM}
 
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
         self.root.bind("<Configure>", self._on_root_resize, add='+')
@@ -789,6 +790,10 @@ class Hua4GMon:
             self.tower_labels[key] = lbl
         info.columnconfigure(1, weight=1)
         info.columnconfigure(3, weight=1)
+        self.carrier_label = self._wrap(ttk.Label(info, justify='left'), margin=80)
+        self.carrier_label.grid(row=(len(fields) + 1) // 2, column=0, columnspan=4,
+                                sticky='w', padx=5, pady=2)
+        self.carrier_label.grid_remove()
 
         cells = ttk.LabelFrame(self.tab_tower, text=t("Лучшие соты за сессию"), padding=6)
         cells.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
@@ -1035,7 +1040,7 @@ class Hua4GMon:
         self._graph_params = list(LTE_PARAMS)
         self.graph_cb.config(values=self._graph_params)
         if self.graph_param.get() not in LTE_PARAMS:
-            self.graph_param.set('sinr')
+            self.graph_param.set(DEFAULT_GRAPH_PARAM)
         self.state.graph_param = self.graph_param.get()
         self.signal_graph.set_param(self.graph_param.get())
         for var in self.band_vars.values():
@@ -1438,6 +1443,11 @@ class Hua4GMon:
         }
         for key, lbl in self.tower_labels.items():
             lbl.config(text=values.get(key, '-'))
+        if details := snap.carrier_details:
+            self.carrier_label.configure(text=details)
+            self.carrier_label.grid()
+        else:
+            self.carrier_label.grid_remove()
         if self.notebook.select() == str(self.tab_tower):
             self._render_cells()
 

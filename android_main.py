@@ -129,6 +129,7 @@ from core import (
     t,
     uplink_status,
 )
+from core.constants import DEFAULT_GRAPH_PARAM
 from core.graph import GestureViewport, GraphViewport, comparison_param, radio_label
 from core.scanner import SURVEY_HELP, Survey
 from core.speedtest import PHASE_SECONDS, Reading, SpeedTest
@@ -140,7 +141,7 @@ logging.basicConfig(level=logging.INFO, format="%(name)s [%(levelname)s] %(messa
 configure_library_logging()
 logger = logging.getLogger(APP_NAME)
 
-LTE_PARAMS = ['sinr', 'rsrp', 'rsrq', 'rssi']
+LTE_PARAMS = [DEFAULT_GRAPH_PARAM, 'sinr', 'rsrq', 'rssi']
 NR_PARAMS = ['nr_sinr', 'nr_rsrp', 'nr_rsrq']
 PARAM_TITLES = {'rsrp': 'RSRP', 'rssi': 'RSSI', 'sinr': 'SINR', 'rsrq': 'RSRQ',
                 'nr_rsrp': 'NR RSRP', 'nr_sinr': 'NR SINR', 'nr_rsrq': 'NR RSRQ'}
@@ -447,7 +448,7 @@ class SignalGraph(_Chart):
         self.viewport = GraphViewport()
         self._values: list[float] = []
         self._peak: float | None = None
-        self._param = 'sinr'
+        self._param = DEFAULT_GRAPH_PARAM
         self._stale = False
         self.bind(pos=lambda *a: self._redraw(), size=lambda *a: self._redraw())
 
@@ -664,7 +665,7 @@ KV = """
     valign: 'middle'
     size_hint_min_y: self.texture_size[1] + dp(8)
 
-<ActionButton@Button>:
+<HuaActionButton@Button>:
     size_hint_x: 0.9
     pos_hint: {'center_x': 0.5}
     halign: 'center'
@@ -855,7 +856,7 @@ ScreenManager:
                     AutoLabel:
                         id: speed_hint
                         halign: 'center'
-            ActionButton:
+            HuaActionButton:
                 id: speed_action
                 on_release: app.toggle_speed()
 
@@ -953,7 +954,7 @@ ScreenManager:
                     size_hint_y: None
                     height: dp(50)
                     on_text_validate: root.on_connect()
-                ActionButton:
+                HuaActionButton:
                     text: root.lbl_connect
                     on_release: root.on_connect()
                 AutoLabel:
@@ -1071,7 +1072,7 @@ ScreenManager:
                 spacing: dp(6)
                 Spinner:
                     id: graph_param
-                    text: 'sinr'
+                    text: root.default_graph_param
                     values: root.graph_values
                     size_hint_x: 0.5
                     font_size: sp(15)
@@ -1194,7 +1195,7 @@ ScreenManager:
                         size_hint_y: None
                         height: max(dp(48), self.size_hint_min_y)
                         on_release: app.mark_current_bands()
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_apply_bands
                         on_release: app.apply_bands()
                     BoxLayout:
@@ -1217,7 +1218,7 @@ ScreenManager:
                         font_size: sp(16)
                         size_hint_y: None
                         height: dp(48)
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_apply_antenna
                         on_release: app.apply_antenna(antenna_spinner.text)
                 SectionCard:
@@ -1245,7 +1246,7 @@ ScreenManager:
                         text: root.lbl_whitelist
                     HintLabel:
                         text: root.hint_whitelist
-                    ActionButton:
+                    HuaActionButton:
                         text: root.lbl_wl_check
                         on_release: app.whitelist_check()
                     AutoLabel:
@@ -1345,6 +1346,7 @@ class MetricScreen(Screen):
 
 
 class MonitorScreen(Screen):
+    default_graph_param = DEFAULT_GRAPH_PARAM
     lbl_fullscreen = StringProperty("")
     lbl_sound = StringProperty("")
     lbl_peaks = StringProperty("")
@@ -1677,8 +1679,8 @@ class Hua4GMonApp(App):
         monitor = self.sm.get_screen('monitor')
         monitor.graph_values = list(LTE_PARAMS)
         if self.state.graph_param not in LTE_PARAMS:
-            monitor.ids.graph_param.text = 'sinr'
-            self.state.graph_param = 'sinr'
+            monitor.ids.graph_param.text = DEFAULT_GRAPH_PARAM
+            self.state.graph_param = DEFAULT_GRAPH_PARAM
         monitor.ids.signal_graph.auto()
         self._render(Snapshot())
         self._show_last_event()
@@ -2230,6 +2232,8 @@ class Hua4GMonApp(App):
             return f"[b]{t(name)}:[/b] {text}"
 
         ca = {True: t("Активна"), False: t("Нет"), None: None}[snap.ca]
+        if details := snap.carrier_details:
+            ca = f"{ca}\n{details}"
         nr = snap.nr_summary() if snap.has_nr else None
         dl, ul = snap.dl_bandwidth, snap.ul_bandwidth
         tower = [

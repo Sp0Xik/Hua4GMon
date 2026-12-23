@@ -243,6 +243,7 @@ GRAPH_MIN_SPAN: dict[str, float] = {
 # Тайминги и размеры буферов
 # =========================================================
 
+DEFAULT_GRAPH_PARAM = 'rsrp'
 GRAPH_HISTORY: int = 120
 JITTER_WINDOW: int = 5
 SESSION_LOG_MAX: int = 10800        # ~3 часа при тике 1 с (старые строки уходят)
