@@ -100,4 +100,14 @@ runs:
         # сборка помечалась бы как упавшая. Без pipefail статус шага —
         # статус buildozer (ошибка сборки по-прежнему роняет шаг).
         set +o pipefail
-        yes | buildozer -v android ${{ inputs.mode }}
+        # Verbose-лог компиляции превышает лимит GitHub и скрывает причину сбоя.
+        log=$(mktemp "$RUNNER_TEMP/buildozer.XXXXXX")
+        trap 'rm -f -- "$log"' EXIT
+        status=0
+        yes | buildozer -v android ${{ inputs.mode }} >"$log" 2>&1 || status=$?
+        if (( status != 0 )); then
+          tail -c 524288 "$log"
+        else
+          tail -n 15 "$log"
+        fi
+        exit "$status"
