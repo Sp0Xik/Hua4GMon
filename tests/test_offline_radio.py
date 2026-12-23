@@ -94,6 +94,11 @@ def test_same_band_carriers_are_not_deduplicated_or_inferred_from_neighbours():
     raw = {'ServiceStatus': '2', 'rsrp': '-90', 'earfcn': 'DL:2850 UL:20850',
            'band': '20MHz@2850(B7) + 20MHz@3048(B7)'}
     snap = build_snapshot(raw)
+    assert 'PCell B7' in snap.carrier_details and 'SCell B7' in snap.carrier_details
+    assert 'EARFCN 3048' in snap.carrier_details
+    for changes in ({'ServiceStatus': '0'}, {'earfcn': ''}, {'earfcn': '1300'},
+                    {'CurrentNetworkTypeEx': '101'}):
+        assert not build_snapshot({**raw, **changes}).carrier_details
     assert [c.earfcn for c in snap.lte_carriers] == [2850, 3048]
     assert snap.ca is True and snap.band_label == 'CA: B7+B7'
     assert len(build_snapshot({**raw, 'CurrentNetworkTypeEx': '101'}).lte_carriers) == 1

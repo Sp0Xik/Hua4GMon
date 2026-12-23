@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from core.constants import GRAPH_MIN_SPAN, PARAM_RANGES
+from core.constants import DEFAULT_GRAPH_PARAM, GRAPH_MIN_SPAN, PARAM_RANGES
 
 
 def comparison_param(param: str) -> str:
@@ -22,7 +22,7 @@ class GraphViewport:
     """Latest time window; manual level bounds survive incoming samples."""
 
     def __init__(self) -> None:
-        self.param = 'sinr'
+        self.param = DEFAULT_GRAPH_PARAM
         self.times: list[float] = []
         self.values: list[float] = []
         self.comparison_values: list[float] = []

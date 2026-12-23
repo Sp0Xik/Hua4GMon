@@ -58,7 +58,8 @@ def test_empty_single_and_zoom_limits():
     assert graph.segments() == []
     graph.zoom('time', 0.001)
     graph.zoom('level', 1000)
-    assert graph.y_range() == (-20, 40)
+    assert graph.param == 'rsrp'
+    assert graph.y_range() == (-140, -44)
     graph.update([5], [], 'sinr', None)
     assert graph.x_range() == (-1, 0)
     assert graph.segments() == []

@@ -160,6 +160,16 @@ class Snapshot:
         return CellKey(self.earfcn, self.pci, self.cell_id)
 
     @property
+    def carrier_details(self) -> str:
+        if (not self.registered or not self.ca or len(self.lte_carriers) < 2
+                or self.earfcn != self.lte_carriers[0].earfcn):
+            return ''
+        return ' · '.join(
+            f"{'PCell' if c.earfcn == self.earfcn else 'SCell'} B{c.band} "
+            f"({c.bandwidth:g} {t('МГц')}, EARFCN {c.earfcn})"
+            for c in self.lte_carriers)
+
+    @property
     def has_nr(self) -> bool:
         return self.nr_rsrp is not None or self.nr_sinr is not None
 
