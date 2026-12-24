@@ -6,7 +6,7 @@
 # tests/test_project.py. Обновления предлагает Dependabot.
 huawei-lte-api==3.2.2
 requests==2.34.2
-urllib3==2.8.0
+urllib3==2.8.1
 certifi==2026.11.20
 idna==3.22
 charset-normalizer==3.5.3
